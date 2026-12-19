@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: video-moodboard
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/auth/status
+    envVars:
+      - key: BACKUP_REPO
+        value: athrvakhrbde/moodboard-data
+      - key: APP_PASSWORD
+        sync: false
+      - key: HF_TOKEN
+        sync: false

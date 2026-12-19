@@ -1,0 +1,61 @@
+# Video Moodboard
+
+A Pinterest-style board for video *shots*. Paste YouTube / X links into `urls.txt`, ingest them, then browse,
+filter and collect shots on named boards. No AI, and nothing is downloaded: videos are read as streams.
+
+## Run
+
+```bash
+# one-time
+cd backend && python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cd ../frontend && npm install && npm run build
+
+# ingest (resumable + idempotent: re-run any time, only missing work is done)
+cd ../backend && .venv/bin/python -m moodboard.cli ingest
+
+# serve the app (API + built UI) at http://localhost:8000
+.venv/bin/python -m uvicorn moodboard.api:app --port 8000
+```
+
+Frontend dev with hot reload: `cd frontend && npm run dev` (proxies `/api` and `/media` to :8000).
+
+## How ingest works
+
+`urls.txt` → per video: **resolve** metadata/stream URL with yt-dlp (no download) → **detect** cuts with
+PySceneDetect (ffmpeg decodes the remote stream, frames are piped in) → **keyframe** per shot (ffmpeg seeks
+inside the stream, saves one JPEG) → **colors** (5 dominant colours, median cut).
+
+State lives in SQLite (`data/moodboard.db`), table `stages`: a stage is skipped only if it is `done` with
+identical params. Failures are recorded and retried next run; one bad shot/video never blocks the rest.
+Changing `DETECT_THRESHOLD` / `DETECT_MIN_SCENE_SEC` (env vars) re-detects and rebuilds shots.
+
+Dev aid: `ingest --limit-videos N`, `ingest --limit-seconds S`, `ingest --urls other.txt`.
+
+## The app: three sections (top nav)
+
+**Home**: masonry grid of every shot. Hover a YouTube shot to play its window. Filter by colour family, source
+video, shot length and title; **≈ Similar** ranks shots by palette. `＋ Add` lists your recent timelines and canvases (or starts a new one) and puts the shot there.
+
+**Timelines**: a gallery of timeline projects (new, rename, duplicate, delete; each opens at `#/timelines/<id>`), and a
+Clipchamp-style editor for each one. Media bin (shots / whole videos), preview player, and a timeline with a
+ruler, playhead, filmstrip clips, trim handles, split, reorder, duplicate, undo/redo and autosave. Pin comments to a
+moment or a whole clip (they follow the footage through trims and reorders). **Export** renders an MP4 (720p/1080p):
+ffmpeg reads only the clipped ranges straight from each stream, re-encodes them and joins them. Only the final file
+is kept (`data/exports/`, cached by content).
+Keys: Space play · S split · C comment · Del delete · arrows step · Ctrl/⌘Z undo.
+
+**Canvases**: a gallery of canvas projects (same actions; `#/canvases/<id>`), and an infinite Figma-style canvas for each. Pan (scroll / Space+drag), zoom (Ctrl/⌘+scroll, pinch), marquee and
+shift selection, move, resize, duplicate, z-order, sticky notes and text. Drop in shots, whole videos, or a timeline's
+clips as playable tiles (double-click or ▶ plays in place). Autosaves; **Export PNG** renders the whole canvas.
+Keys: V select · H pan · N note · T text · Ctrl/⌘A · Shift+1 fit.
+
+## Known limits
+
+- YouTube embed `start`/`end` are whole seconds, so a shot's playback window on Home/Canvas can be off by up to a second.
+- X embeds can't seek: X shots show in Home/Canvas but can't play a window, and can't be used in timelines/exports.
+- Timeline preview uses one embedded player, so it pauses ~1s when switching to a different source video. The exported
+  MP4 has no such gaps.
+- Stream URLs expire, so they are resolved fresh each run/export; a removed/private video keeps its keyframes but can't
+  play or export.
+- Shot detection runs at ~2x realtime, so long videos take a while.
+- Comments are not rendered into exported videos.

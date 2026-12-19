@@ -1,0 +1,15 @@
+# One URL per line (YouTube or X). Lines starting with # are ignored.
+https://x.com/midjourney/status/2067421950314688759?s=20
+https://www.youtube.com/watch?v=M_WUvsFY9-4
+https://www.youtube.com/watch?v=HXFkg0vwLpQ
+https://www.youtube.com/watch?v=u1PhhV-UlXE
+https://www.youtube.com/watch?v=W5PRZuaQ3VM
+https://www.youtube.com/watch?v=5lYcf5k0ieE
+https://www.youtube.com/watch?v=A3ZANxbbw-E
+https://www.youtube.com/watch?v=JgHpOWYcDsA
+https://www.youtube.com/watch?v=BZi6G6oinlk
+https://www.youtube.com/watch?v=W0Cxdr63hQQ
+https://www.youtube.com/watch?v=OoV9-AnfUvs
+https://www.youtube.com/watch?v=-SlnKDVxIB4
+https://www.youtube.com/watch?v=jEfPmOCMIiY
+https://www.youtube.com/watch?v=5I8KfuKgKsw
