@@ -174,7 +174,7 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
     const onWheel = (e) => {
       e.preventDefault()
       const r = el.getBoundingClientRect()
-      if (e.ctrlKey || e.metaKey) zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.01))
+      if (e.ctrlKey || e.metaKey) zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-clamp(e.deltaY, -40, 40) * 0.01))
       else { const v = vwRef.current; setView2({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }) }
     }
     el.addEventListener('wheel', onWheel, { passive: false })
@@ -374,7 +374,7 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
           <button className="icon-btn" onClick={redo} disabled={!future.current.length} title="Redo" aria-label="Redo"><Icon name="redo" /></button>
         </div>
         <Status text={status} />
-        <button className="btn primary" disabled={!items.length || busy} onClick={async () => { setBusy(true); try { await exportPng(doc.name, items, (i) => thumbOf(i)?.image, labelOf) } finally { setBusy(false) } }}><Icon name="download" />{busy ? 'Rendering…' : 'Export PNG'}</button>
+        <button className="btn primary" aria-label="Export PNG" title="Export PNG" disabled={!items.length || busy} onClick={async () => { setBusy(true); try { await exportPng(doc.name, items, (i) => thumbOf(i)?.image, labelOf) } finally { setBusy(false) } }}><Icon name="download" /><span className="lab">{busy ? 'Rendering…' : 'Export PNG'}</span></button>
       </AppBar>
 
       <div className="cv-mid">

@@ -257,7 +257,8 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
   const placementsOf = (cm, arr = clipsRef.current) => {
     const offs = layout(arr), out = []
     arr.forEach((c, i) => { if (c.video_id === cm.video_id && cm.at >= c.start - 0.001 && cm.at <= c.end + 0.001) out.push({ i, time: offs[i] + (cm.at - c.start) }) })
-    return out
+    // a comment sitting exactly on a cut belongs to both neighbours: show one pin
+    return out.filter((p, k) => !out.slice(0, k).some((q) => Math.abs(q.time - p.time) < 0.002))
   }
   const pinHere = () => { // what the playhead is on, as {video_id, at, clip}
     const arr = clipsRef.current
@@ -407,15 +408,15 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
       <AppBar view={view} go={go}>
         <Crumb parent="Timelines" onParent={() => go('timelines')} name={timeline.name} onRename={onRename} />
         <span className="sp" />
-        <button className={'btn ghost' + (cpanel ? ' on' : '')} onClick={() => setCpanel((o) => !o)}>
-          <Icon name="comment" />Comments{comments.filter((c) => !c.resolved).length ? <span className="count">{comments.filter((c) => !c.resolved).length}</span> : null}
+        <button className={'btn ghost' + (cpanel ? ' on' : '')} aria-label="Comments" title="Comments (C)" onClick={() => setCpanel((o) => !o)}>
+          <Icon name="comment" /><span className="lab">Comments</span>{comments.filter((c) => !c.resolved).length ? <span className="count">{comments.filter((c) => !c.resolved).length}</span> : null}
         </button>
         <div className="btn-group">
           <button className="icon-btn" onClick={undo} disabled={!past.current.length} title="Undo (Ctrl/⌘Z)" aria-label="Undo"><Icon name="undo" /></button>
           <button className="icon-btn" onClick={redo} disabled={!future.current.length} title="Redo (Shift+Ctrl/⌘Z)" aria-label="Redo"><Icon name="redo" /></button>
         </div>
         <Status text={status} />
-        <button className="btn primary" disabled={!clips.length} onClick={async () => { await flush(); setExporting(true) }}><Icon name="download" />Export</button>
+        <button className="btn primary" aria-label="Export" title="Export MP4" disabled={!clips.length} onClick={async () => { await flush(); setExporting(true) }}><Icon name="download" /><span className="lab">Export</span></button>
       </AppBar>
 
       <div className={'ed-mid' + (cpanel ? ' with-c' : '')}>
