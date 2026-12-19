@@ -20,7 +20,7 @@ SIZES = {720: (1280, 720), 1080: (1920, 1080)}
 
 
 def job_id(clips: list[dict], height: int) -> str:
-    key = json.dumps([[c["video_id"], round(c["start"], 2), round(c["end"], 2)] for c in clips] + [height])
+    key = json.dumps([["gap" if c.get("gap") else c["video_id"], round(c["start"], 2), round(c["end"], 2)] for c in clips] + [height])
     return hashlib.sha1(key.encode()).hexdigest()[:12]
 
 
@@ -57,6 +57,17 @@ def _run(job, clips, height, out: Path):
         segs = []
         for i, c in enumerate(clips):
             job["step"] = f"clip {i + 1}/{n}"
+            if c.get("gap"):  # nothing on any layer here: black + silence
+                dur = c["end"] - c["start"]
+                seg = tmp / f"seg{i:04d}.mp4"
+                r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-f", "lavfi", "-i", f"color=c=black:s={w}x{h}:r=30",
+                                    "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "veryfast",
+                                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", str(seg)], capture_output=True, text=True, timeout=300)
+                if r.returncode != 0:
+                    raise RuntimeError(f"gap {i + 1} failed: {r.stderr[-300:]}")
+                segs.append(seg)
+                job["progress"] = (i + 1) / (n + 1)
+                continue
             if c["video_id"] not in infos:
                 info = sources.extract(c["url"])
                 infos[c["video_id"]] = {"v": sources.pick_stream(info, height), "a": pick_audio(info)}

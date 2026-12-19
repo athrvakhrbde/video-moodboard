@@ -30,11 +30,12 @@ def snapshot() -> dict:
     tls = []
     for t in c.execute("SELECT * FROM timelines ORDER BY id"):
         clips = [dict(r) for r in c.execute(
-            "SELECT video_id,start_s,end_s,position,shot_id FROM timeline_clips WHERE timeline_id=? ORDER BY position", (t["id"],))]
+            "SELECT video_id,start_s,end_s,position,shot_id,track,at_s FROM timeline_clips WHERE timeline_id=? ORDER BY position", (t["id"],))]
         cms = [dict(r) for r in c.execute(
             "SELECT video_id,at_s,scope,text,resolved,created_at FROM comments WHERE timeline_id=?", (t["id"],))]
         tls.append({"id": t["id"], "name": t["name"], "created_at": t["created_at"], "updated_at": t["updated_at"], "clips": clips, "comments": cms})
-    cvs = [{"id": r["id"], "name": r["name"], "items": json.loads(r["items"]), "created_at": r["created_at"], "updated_at": r["updated_at"]}
+    cvs = [{"id": r["id"], "name": r["name"], "items": json.loads(r["items"]), "created_at": r["created_at"], "updated_at": r["updated_at"],
+            "comments": [dict(m) for m in c.execute("SELECT item_id,at_s,text,resolved,created_at FROM canvas_comments WHERE canvas_id=?", (r["id"],))]}
            for r in c.execute("SELECT * FROM canvases ORDER BY id")]
     return {"version": 1, "saved_at": time.time(), "timelines": tls, "canvases": cvs}
 
@@ -48,8 +49,9 @@ def restore(data: dict) -> tuple[int, int]:
             c.execute("INSERT INTO timelines(id,name,created_at,updated_at) VALUES(?,?,?,?)", (t["id"], t["name"], t["created_at"], t["updated_at"]))
             for k in t["clips"]:
                 if k["video_id"] in valid_v:
-                    c.execute("INSERT INTO timeline_clips(timeline_id,video_id,start_s,end_s,position,shot_id) VALUES(?,?,?,?,?,?)",
-                              (t["id"], k["video_id"], k["start_s"], k["end_s"], k["position"], k["shot_id"] if k["shot_id"] in valid_s else None))
+                    c.execute("INSERT INTO timeline_clips(timeline_id,video_id,start_s,end_s,position,shot_id,track,at_s) VALUES(?,?,?,?,?,?,?,?)",
+                              (t["id"], k["video_id"], k["start_s"], k["end_s"], k["position"], k["shot_id"] if k["shot_id"] in valid_s else None,
+                               k.get("track", 0), k.get("at_s")))
             for m in t["comments"]:
                 if m["video_id"] in valid_v:
                     c.execute("INSERT INTO comments(timeline_id,video_id,at_s,scope,text,resolved,created_at) VALUES(?,?,?,?,?,?,?)",
@@ -57,6 +59,9 @@ def restore(data: dict) -> tuple[int, int]:
         for v in data.get("canvases", []):
             c.execute("INSERT INTO canvases(id,name,items,created_at,updated_at) VALUES(?,?,?,?,?)",
                       (v["id"], v["name"], json.dumps(v["items"]), v["created_at"], v["updated_at"]))
+            for m in v.get("comments", []):
+                c.execute("INSERT INTO canvas_comments(canvas_id,item_id,at_s,text,resolved,created_at) VALUES(?,?,?,?,?,?)",
+                          (v["id"], m["item_id"], m["at_s"], m["text"], m["resolved"], m["created_at"]))
     return len(data.get("timelines", [])), len(data.get("canvases", []))
 
 

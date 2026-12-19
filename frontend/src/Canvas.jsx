@@ -76,6 +76,80 @@ async function exportPng(name, items, imageOf, labelOf) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 
+const MINR = 0.2
+const fmtP = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`
+
+// Range trimmer for a video tile: drag the handles to choose which part of the video the tile plays,
+// drag in the track to move the marker (the tile previews that moment, and comments attach to it).
+function Trimmer({ it, title, dur, bounds, pins, mark, onMark, onBegin, onTrim, onSet, onComment, count }) {
+  const tr = useRef(), frozen = useRef(null)
+  const [full, setFull] = useState(false)
+  // the track shows the clip's neighbourhood (so handles stay easy to grab); "Full" shows the whole video
+  const pad = Math.max(8, (it.end - it.start) * 0.6)
+  const live = full ? [0, dur] : [Math.max(0, it.start - pad), Math.min(dur, it.end + pad)]
+  const [lo, hi] = frozen.current || live, span = Math.max(hi - lo, 0.5)
+  const pct = (t) => `${(clamp((t - lo) / span, 0, 1)) * 100}%`
+  const tAt = (ev) => { const r = tr.current.getBoundingClientRect(); return clamp(lo + ((ev.clientX - r.left) / r.width) * span, 0, dur) }
+  const snapT = (t) => {
+    const w = tr.current.getBoundingClientRect().width, tol = (7 / w) * span
+    let best = t, bd = tol
+    for (const b of bounds) { const d = Math.abs(b - t); if (d < bd) { bd = d; best = b } }
+    return r2(best)
+  }
+  const grab = (e, side) => {
+    e.stopPropagation(); e.preventDefault()
+    const s0 = it.start, e0 = it.end
+    frozen.current = [lo, hi]
+    onBegin()
+    const move = (ev) => {
+      const t = snapT(tAt(ev))
+      if (side === 'l') onTrim(clamp(t, 0, e0 - MINR), e0)
+      else onTrim(s0, clamp(t, s0 + MINR, dur))
+    }
+    const up = () => { frozen.current = null; window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+  }
+  const scrub = (e) => {
+    e.preventDefault()
+    const go = (ev) => onMark(clamp(r2(tAt(ev)), it.start, it.end))
+    go(e)
+    const up = () => { window.removeEventListener('pointermove', go); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', go); window.addEventListener('pointerup', up)
+  }
+  const num = (side) => (
+    <input key={side + it.start + ':' + it.end} className="tnum" type="number" step="0.1" min="0" max={dur} aria-label={side === 'l' ? 'Start (seconds)' : 'End (seconds)'}
+      defaultValue={(side === 'l' ? it.start : it.end).toFixed(1)}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur() }}
+      onBlur={(e) => {
+        const v = parseFloat(e.target.value)
+        if (!isFinite(v)) return
+        if (side === 'l') { const s = r2(clamp(v, 0, it.end - MINR)); if (s !== it.start) onSet(s, it.end) }
+        else { const en = r2(clamp(v, it.start + MINR, dur)); if (en !== it.end) onSet(it.start, en) }
+      }} />
+  )
+  return (
+    <div className="cv-ui trimbar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <div className="trim-head">
+        <b title={title}>{title}</b>
+        <span className="sp" />
+        <label>In {num('l')}</label>
+        <label>Out {num('r')}</label>
+        <span className="tlen">{fmtP(it.end - it.start)} long</span>
+        <button className="btn sm" onClick={onComment} title="Comment at the marker (C)"><Icon name="comment" size={14} />Comment{count ? <span className="count">{count}</span> : null}</button>
+      </div>
+      <div className="trim-track" ref={tr} onPointerDown={scrub}>
+        {bounds.filter((b) => b > lo && b < hi).map((b, k) => <i key={k} className="cut" style={{ left: pct(b) }} />)}
+        <div className="win" style={{ left: pct(it.start), width: `calc(${pct(it.end)} - ${pct(it.start)})` }} />
+        <b className="th l" style={{ left: pct(it.start) }} onPointerDown={(e) => grab(e, 'l')} title="Drag to trim the start" />
+        <b className="th r" style={{ left: pct(it.end) }} onPointerDown={(e) => grab(e, 'r')} title="Drag to trim the end" />
+        {pins.filter((p) => p.at >= lo && p.at <= hi).map((p) => <u key={p.id} className={'tpin' + (p.resolved ? ' done' : '')} style={{ left: pct(p.at) }} title={p.text} />)}
+        <s className="tmark" style={{ left: pct(mark) }} />
+      </div>
+      <div className="trim-foot"><span>{fmtP(lo)}</span><span className="mk">Marker {fmtP(mark)}</span><button className="tfull" onClick={() => setFull((f) => !f)} title="Show the whole video or just around the clip">{full ? 'Zoom to clip' : 'Show full video'}</button><span>{fmtP(hi)}</span></div>
+    </div>
+  )
+}
+
 export default function Canvas({ doc, onRename, onSaved, shots, videos, timelines, view, go }) {
   const activeId = doc.id
   const [items, setItemsRaw] = useState([])
@@ -99,6 +173,12 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
   const space = useRef(false)
   const stagger = useRef(0)
   const draft = useRef(null) // text typed into the open editor, committed explicitly (blur is unreliable on unmount)
+  const [comments, setComments] = useState([])
+  const [cpanel, setCpanel] = useState(false)
+  const [ctext, setCtext] = useState('')
+  const [hl, setHl] = useState(null)
+  const [mark, setMark] = useState(null)     // {id, t}: marker position (source seconds) inside the selected tile
+  const composer = useRef()
   const cRef = useRef()
   const activeRef = useRef(activeId); activeRef.current = activeId
   const savedCb = useRef(onSaved); savedCb.current = onSaved
@@ -146,7 +226,8 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
     const arr = doc ? doc.items : []
     itemsRef.current = arr; setItemsRaw(arr)
     past.current = []; future.current = []; dirty.current = false; setStatus('Saved')
-    setSel([]); setPlayingId(null); draft.current = null; setEditingId(null)
+    setSel([]); setPlayingId(null); draft.current = null; setEditingId(null); setMark(null); setHl(null); setComments([])
+    if (activeId) api.canvasComments(activeId).then((l) => { if (activeRef.current === activeId) setComments(l) }).catch(() => {})
     let v = { x: 60, y: 60, z: 1 }
     try { const s = JSON.parse(localStorage.getItem('cv-view-' + activeId)); if (s && isFinite(s.x + s.y + s.z)) v = s } catch {}
     setView2(v)
@@ -239,6 +320,44 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
   }
   const startEdit = (id) => { draft.current = null; setEditingId(id) }
 
+  // ---- trim ------------------------------------------------------------------------------------
+  // trimTo: live while dragging (history was pushed once by trimBegin). trimSet: one committed edit (typed numbers).
+  const trimBegin = () => pushHistory()
+  const trimTo = (id, start, end) => setItems(itemsRef.current.map((i) => (i.id === id ? { ...i, start: r2(start), end: r2(end), shot_id: undefined } : i)))
+  const trimSet = (id, start, end) => commit(itemsRef.current.map((i) => (i.id === id ? { ...i, start: r2(start), end: r2(end), shot_id: undefined } : i)))
+  const markOf = (it) => clamp(mark && mark.id === it.id ? mark.t : it.start, it.start, it.end)
+
+  // ---- comments: pinned to a tile (and a moment inside it) or to the whole canvas ----------------
+  const itemLabel = (it) => (!it ? 'Removed item' : it.kind === 'media' ? (videoById[it.video_id]?.title || 'video').slice(0, 30) : it.kind === 'note' ? 'Sticky note' : 'Text')
+  const inRange = (cm, it) => !it || cm.at == null || it.kind !== 'media' || (cm.at >= it.start - 0.001 && cm.at <= it.end + 0.001)
+  const openComposer = () => { setCpanel(true); setTimeout(() => composer.current && composer.current.focus(), 50) }
+  const target = () => {
+    const s = itemsRef.current.filter((i) => selRef.current.includes(i.id))
+    if (s.length !== 1) return null
+    return s[0]
+  }
+  const addComment = async () => {
+    const text = ctext.trim(), t = target()
+    if (!text || !activeId) return
+    try {
+      const body = { text }
+      if (t) { body.item_id = t.id; if (t.kind === 'media') body.at = markOf(t) }
+      const cm = await api.addCanvasComment(activeId, body)
+      setComments((x) => [...x, cm]); setCtext(''); setHl(cm.id)
+    } catch (e) { setStatus('Comment failed: ' + String(e.message || e).slice(0, 80)) }
+  }
+  const patchComment = (cm, body) => api.patchCanvasComment(activeId, cm.id, body).then((u) => setComments((x) => x.map((k) => (k.id === u.id ? u : k)))).catch((e) => setStatus('Comment failed: ' + String(e.message || e).slice(0, 80)))
+  const removeComment = (cm) => api.deleteCanvasComment(activeId, cm.id).then(() => setComments((x) => x.filter((k) => k.id !== cm.id))).catch(() => {})
+  const jump = (cm) => {
+    setHl(cm.id)
+    const it = itemsRef.current.find((i) => i.id === cm.item_id)
+    if (!it) return
+    setSel([it.id])
+    if (it.kind === 'media' && cm.at != null && inRange(cm, it)) setMark({ id: it.id, t: cm.at })
+    const r = cRef.current.getBoundingClientRect(), z = vwRef.current.z
+    setView2({ z, x: r.width / 2 - (it.x + it.w / 2) * z, y: r.height / 2 - (it.y + it.h / 2) * z })
+  }
+
   // ---- pointer interactions --------------------------------------------------------------------
   const panMode = (e) => e.button === 1 || space.current || toolRef.current === 'hand'
   const startPan = (e) => {
@@ -317,7 +436,7 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
   }
 
   // ---- keyboard --------------------------------------------------------------------------------
-  const act = useRef({}); act.current = { del, dup, undo, redo, nudge, fit, order }
+  const act = useRef({}); act.current = { del, dup, undo, redo, nudge, fit, order, openComposer }
   useEffect(() => {
     const kd = (e) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
@@ -331,6 +450,7 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
       else if (e.key === 'Escape') { setSel([]); setTool('select'); setPlayingId(null) }
       else if (e.shiftKey && e.key === '!') { e.preventDefault(); a.fit() }
       else if (e.shiftKey && e.key === ')') { e.preventDefault(); const r = cRef.current.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / vwRef.current.z) }
+      else if (!mod && k === 'c') { e.preventDefault(); a.openComposer() }
       else if (!mod && k === 'v') setTool('select')
       else if (!mod && k === 'h') setTool('hand')
       else if (!mod && k === 'n') setTool('note')
@@ -369,6 +489,9 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
             <button key={k} className={tool === k ? 'on' : ''} title={t} aria-label={t} aria-pressed={tool === k} onClick={() => setTool(k)}><Icon name={ic} /></button>
           ))}
         </div>
+        <button className={'btn ghost' + (cpanel ? ' on' : '')} aria-label="Comments" title="Comments (C)" onClick={() => setCpanel((o) => !o)}>
+          <Icon name="comment" /><span className="lab">Comments</span>{comments.filter((c) => !c.resolved).length ? <span className="count">{comments.filter((c) => !c.resolved).length}</span> : null}
+        </button>
         <div className="btn-group">
           <button className="icon-btn" onClick={undo} disabled={!past.current.length} title="Undo (Ctrl/⌘Z)" aria-label="Undo"><Icon name="undo" /></button>
           <button className="icon-btn" onClick={redo} disabled={!future.current.length} title="Redo" aria-label="Redo"><Icon name="redo" /></button>
@@ -377,7 +500,7 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
         <button className="btn primary" aria-label="Export PNG" title="Export PNG" disabled={!items.length || busy} onClick={async () => { setBusy(true); try { await exportPng(doc.name, items, (i) => thumbOf(i)?.image, labelOf) } finally { setBusy(false) } }}><Icon name="download" /><span className="lab">{busy ? 'Rendering…' : 'Export PNG'}</span></button>
       </AppBar>
 
-      <div className="cv-mid">
+      <div className={'cv-mid' + (cpanel ? ' with-c' : '')}>
         <aside className="bin">
           <Segmented value={tab} onChange={setTab} options={[{ value: 'shots', label: 'Shots' }, { value: 'videos', label: 'Videos' }, { value: 'tl', label: 'Timelines' }]} />
           {tab === 'shots' && <>
@@ -432,13 +555,27 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
               const one = selected && sel.length === 1
               const handle = one && editingId !== it.id && <b className="rz" onPointerDown={(e) => startResize(e, it)} />
               if (it.kind === 'media') {
-                const th = thumbOf(it), src = embedSrc(it), playing = playingId === it.id
+                const preview = selected && sel.length === 1 && mark && mark.id === it.id
+                  ? (shotsByVideo[it.video_id] || []).find((s) => s.start <= markOf(it) + 0.001 && s.end > markOf(it)) : null
+                const th = preview || thumbOf(it), src = embedSrc(it), playing = playingId === it.id
+                const cms = comments.filter((c) => c.item_id === it.id)
                 return (
                   <div key={it.id} className={'ci media' + (selected ? ' sel' : '')} style={base}
                     onPointerDown={(e) => onItemDown(e, it)} onDoubleClick={() => src && setPlayingId(playing ? null : it.id)}>
                     {th && <img src={th.image} alt="" draggable={false} />}
                     {playing && src && <iframe src={src} title="clip" allow="autoplay; encrypted-media" />}
                     <span className="cap">{labelOf(it)}</span>
+                    {cms.length > 0 && (
+                      <>
+                        <button className="cbadge" title={`${cms.length} comment${cms.length > 1 ? 's' : ''}`} onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => { setCpanel(true); jump(cms[0]) }}><Icon name="comment" size={11} />{cms.length}</button>
+                        {cms.filter((c) => c.at != null && inRange(c, it)).map((c) => (
+                          <u key={c.id} className={'cpin' + (c.resolved ? ' done' : '') + (hl === c.id ? ' hl' : '')} title={c.text}
+                            style={{ left: `${((c.at - it.start) / Math.max(it.end - it.start, 0.01)) * 100}%` }}
+                            onPointerDown={(e) => e.stopPropagation()} onClick={() => { setCpanel(true); jump(c) }} />
+                        ))}
+                      </>
+                    )}
                     {src
                       ? <button className="pl" title={playing ? 'Stop' : 'Play in place'} onPointerDown={(e) => e.stopPropagation()} onClick={() => setPlayingId(playing ? null : it.id)}><Icon name={playing ? 'pause' : 'play'} size={14} /></button>
                       : <a className="pl" title="Open on X" href={videoById[it.video_id]?.url} target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()}><Icon name="external" size={14} /></a>}
@@ -478,6 +615,13 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
               <button className="icon-btn" onClick={del} title="Delete" aria-label="Delete"><Icon name="trash" /></button>
             </div>
           )}
+          {selItems.length === 1 && selItems[0].kind === 'media' && videoById[selItems[0].video_id] && (() => {
+            const it = selItems[0], v = videoById[it.video_id], dur = Math.max(v.duration || 0, it.end)
+            const sh = shotsByVideo[it.video_id] || []
+            return <Trimmer key={it.id} it={it} title={v.title} dur={dur} bounds={[...new Set(sh.flatMap((s) => [r2(s.start), r2(s.end)]))].filter((b) => b > 0 && b < dur)}
+              pins={comments.filter((c) => c.item_id === it.id && c.at != null && c.at <= dur)} mark={markOf(it)} count={comments.filter((c) => c.item_id === it.id).length}
+              onMark={(t) => setMark({ id: it.id, t })} onBegin={trimBegin} onTrim={(s, e) => trimTo(it.id, s, e)} onSet={(s, e) => trimSet(it.id, s, e)} onComment={openComposer} />
+          })()}
           <div className="cv-ui zoom" onPointerDown={(e) => e.stopPropagation()}>
             <button onClick={() => zoomCenter(1 / 1.25)} aria-label="Zoom out"><Icon name="minus" size={14} /></button>
             <button className="pct" onClick={() => zoomCenter(1 / vw.z)} title="Reset to 100%">{Math.round(vw.z * 100)}%</button>
@@ -486,6 +630,42 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
           </div>
           <div className="cv-ui keys"><kbd>Scroll</kbd> pan <kbd>⌘ Scroll</kbd> zoom <kbd>Space</kbd> drag to pan · double-click plays a clip or edits a note</div>
         </div>
+        {cpanel && (() => {
+          const t = target()
+          const order = new Map(items.map((i, k) => [i.id, k]))
+          const rows = [...comments].sort((a, b) => (order.get(a.item_id) ?? -1) - (order.get(b.item_id) ?? -1) || (a.at ?? 0) - (b.at ?? 0) || a.id - b.id)
+          return (
+            <aside className="cpanel">
+              <header><b>Comments</b><button className="icon-btn sm" onClick={() => setCpanel(false)} aria-label="Close comments"><Icon name="x" size={14} /></button></header>
+              <div className="composer">
+                <div className="onwho">{t ? <>On <b>{itemLabel(t)}</b>{t.kind === 'media' ? <> at <b>{fmtP(markOf(t))}</b></> : null}</> : sel.length > 1 ? 'Select a single item to pin to it' : 'General note on this canvas (select a tile to pin to a moment)'}</div>
+                <textarea ref={composer} value={ctext} onChange={(e) => setCtext(e.target.value)} placeholder="Add a comment…"
+                  onKeyDown={(e) => { e.stopPropagation(); if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') addComment() }} />
+                <button className="btn primary sm" disabled={!ctext.trim() || sel.length > 1} onClick={addComment}>Comment</button>
+              </div>
+              <div className="clist">
+                {rows.length === 0 && <p className="hint">No comments yet. Select a tile, move the marker to a moment, then comment. Press C.</p>}
+                {rows.map((cm) => {
+                  const it = items.find((i) => i.id === cm.item_id)
+                  const ok = inRange(cm, it), gone = cm.item_id && !it
+                  return (
+                    <div key={cm.id} className={'cm' + (cm.resolved ? ' done' : '') + (hl === cm.id ? ' hl' : '') + (!ok || gone ? ' orphan' : '')} onClick={() => jump(cm)}>
+                      <div className="meta">
+                        <span>{cm.item_id ? `${itemLabel(it)}${cm.at != null ? ' · ' + fmtP(cm.at) : ''}` : 'General'}{gone ? '' : !ok ? ' · trimmed out' : ''}</span>
+                        <span className="acts" onClick={(e) => e.stopPropagation()}>
+                          {!ok && !gone && <button title="Pin to the marker" onClick={() => patchComment(cm, { at: markOf(it) })}>re-pin</button>}
+                          <button title={cm.resolved ? 'Reopen' : 'Resolve'} onClick={() => patchComment(cm, { resolved: !cm.resolved })}><Icon name={cm.resolved ? 'undo' : 'check'} size={14} /></button>
+                          <button title="Delete" onClick={() => removeComment(cm)}><Icon name="trash" size={14} /></button>
+                        </span>
+                      </div>
+                      <p>{cm.text}</p>
+                    </div>
+                  )
+                })}
+              </div>
+            </aside>
+          )
+        })()}
       </div>
     </div>
   )

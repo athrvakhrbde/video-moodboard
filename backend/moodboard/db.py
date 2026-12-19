@@ -42,6 +42,17 @@ CREATE TABLE IF NOT EXISTS timelines (
   created_at REAL NOT NULL DEFAULT (strftime('%s','now')),
   updated_at REAL NOT NULL DEFAULT (strftime('%s','now'))
 );
+CREATE TABLE IF NOT EXISTS canvas_comments (
+  id INTEGER PRIMARY KEY,
+  canvas_id INTEGER NOT NULL REFERENCES canvases(id) ON DELETE CASCADE,
+  item_id TEXT,                              -- canvas item this is pinned to (NULL = whole canvas)
+  at_s REAL,                                 -- timestamp inside the item's video (media items only)
+  text TEXT NOT NULL,
+  resolved INTEGER NOT NULL DEFAULT 0,
+  created_at REAL NOT NULL DEFAULT (strftime('%s','now'))
+);
+CREATE INDEX IF NOT EXISTS canvas_comments_cv ON canvas_comments(canvas_id);
+
 CREATE TABLE IF NOT EXISTS timeline_clips (
   id INTEGER PRIMARY KEY,
   timeline_id INTEGER NOT NULL REFERENCES timelines(id) ON DELETE CASCADE,
@@ -90,6 +101,10 @@ def connect() -> sqlite3.Connection:
         if "updated_at" not in have:
             con.execute(f"ALTER TABLE {tbl} ADD COLUMN updated_at REAL")
             con.execute(f"UPDATE {tbl} SET updated_at = created_at")
+    have_k = {r["name"] for r in con.execute("PRAGMA table_info(timeline_clips)")}
+    if "track" not in have_k:  # migration: layers
+        con.execute("ALTER TABLE timeline_clips ADD COLUMN track INTEGER NOT NULL DEFAULT 0")
+        con.execute("ALTER TABLE timeline_clips ADD COLUMN at_s REAL")
     for c in ("kf_w", "kf_h"):  # migration: keyframe pixel size, for masonry layout
         if c not in cols:
             con.execute(f"ALTER TABLE shots ADD COLUMN {c} INTEGER")

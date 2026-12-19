@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, persist, colorfam, config, db, export as exporter
+from . import auth, layers, persist, colorfam, config, db, export as exporter
 
 app = FastAPI(title="Video Moodboard")
 app.middleware("http")(auth.gate)
@@ -121,6 +121,8 @@ class ClipIn(BaseModel):
     end: float
     shot_id: int | None = None
     position: int | None = None
+    track: int = 0
+    at: float | None = None
 
 
 class ClipPatch(BaseModel):
@@ -149,6 +151,7 @@ def clip_dict(c, r):
     v = c.execute("SELECT * FROM videos WHERE id=?", (r["video_id"],)).fetchone()
     return {"id": r["id"], "video_id": r["video_id"], "native_id": v["native_id"], "title": v["title"],
             "start": r["start_s"], "end": r["end_s"], "length": round(r["end_s"] - r["start_s"], 2),
+            "track": r["track"], "at": r["at_s"],
             "shot_id": r["shot_id"], "image": f"/media/{shot['keyframe_path']}" if shot and shot["keyframe_path"] else None}
 
 
@@ -159,7 +162,10 @@ def touch(c, table, rid):
 def timeline_dict(c, t):
     clips = [clip_dict(c, r) for r in c.execute(
         "SELECT * FROM timeline_clips WHERE timeline_id=? ORDER BY position, id", (t["id"],))]
-    return {"id": t["id"], "name": t["name"], "clips": clips, "duration": round(sum(x["length"] for x in clips), 2),
+    for k, tm in zip(clips, layers.with_times(clips)):
+        k["at"] = tm["t0"]
+    return {"id": t["id"], "name": t["name"], "clips": clips, "duration": round(layers.duration(clips), 2),
+            "tracks": max([k["track"] for k in clips], default=0) + 1,
             "created_at": t["created_at"], "updated_at": t["updated_at"] or t["created_at"]}
 
 
@@ -205,8 +211,8 @@ def duplicate_timeline(tid: int):
     c = con()
     t = get_tl(c, tid)
     cur = c.execute("INSERT INTO timelines(name) VALUES(?)", (f"{t['name']} copy",))
-    c.execute("INSERT INTO timeline_clips(timeline_id,video_id,start_s,end_s,position,shot_id) "
-              "SELECT ?,video_id,start_s,end_s,position,shot_id FROM timeline_clips WHERE timeline_id=? ORDER BY position", (cur.lastrowid, tid))
+    c.execute("INSERT INTO timeline_clips(timeline_id,video_id,start_s,end_s,position,shot_id,track,at_s) "
+              "SELECT ?,video_id,start_s,end_s,position,shot_id,track,at_s FROM timeline_clips WHERE timeline_id=? ORDER BY position", (cur.lastrowid, tid))
     return timeline_dict(c, get_tl(c, cur.lastrowid))
 
 
@@ -215,11 +221,27 @@ def add_clip(tid: int, a: ClipIn):
     c = con()
     get_tl(c, tid)
     check_range(c, a.video_id, a.start, a.end)
+    if not 0 <= a.track <= layers.MAX_TRACK:
+        raise HTTPException(400, f"track must be 0..{layers.MAX_TRACK}")
     n = c.execute("SELECT count(*) FROM timeline_clips WHERE timeline_id=?", (tid,)).fetchone()[0]
     pos = n if a.position is None else max(0, min(a.position, n))
+    at = None
+    if a.track > 0:  # overlay: explicit time, default = end of that layer
+        at = a.at
+        if at is None:
+            cur = [clip_dict(c, r) for r in c.execute("SELECT * FROM timeline_clips WHERE timeline_id=? ORDER BY position, id", (tid,))]
+            ends = [x["t1"] for x in layers.with_times(cur) if x["track"] == a.track]
+            at = max(ends, default=0.0)
+        at = round(max(0.0, at), 2)
+        pos = n
     c.execute("UPDATE timeline_clips SET position=position+1 WHERE timeline_id=? AND position>=?", (tid, pos))
-    c.execute("INSERT INTO timeline_clips(timeline_id,video_id,start_s,end_s,position,shot_id) VALUES(?,?,?,?,?,?)",
-              (tid, a.video_id, round(a.start, 2), round(a.end, 2), pos, a.shot_id))
+    c.execute("INSERT INTO timeline_clips(timeline_id,video_id,start_s,end_s,position,shot_id,track,at_s) VALUES(?,?,?,?,?,?,?,?)",
+              (tid, a.video_id, round(a.start, 2), round(a.end, 2), pos, a.shot_id, a.track, at))
+    cur = [clip_dict(c, r) for r in c.execute("SELECT * FROM timeline_clips WHERE timeline_id=? ORDER BY position, id", (tid,))]
+    bad = layers.validate(cur)
+    if bad:
+        c.execute("DELETE FROM timeline_clips WHERE timeline_id=? AND position=?", (tid, pos))
+        raise HTTPException(400, bad)
     touch(c, "timelines", tid)
     return timeline_dict(c, get_tl(c, tid))
 
@@ -270,11 +292,17 @@ def replace_clips(tid: int, body: ReplaceClips):
     get_tl(c, tid)
     for k in body.clips:
         check_range(c, k.video_id, k.start, k.end)
+        if not 0 <= k.track <= layers.MAX_TRACK:
+            raise HTTPException(400, f"track must be 0..{layers.MAX_TRACK}")
+    bad = layers.validate([{"track": k.track, "at": k.at, "start": k.start, "end": k.end} for k in body.clips])
+    if bad:
+        raise HTTPException(400, bad)
     with db.tx(c):
         c.execute("DELETE FROM timeline_clips WHERE timeline_id=?", (tid,))
         for i, k in enumerate(body.clips):
-            c.execute("INSERT INTO timeline_clips(timeline_id,video_id,start_s,end_s,position,shot_id) VALUES(?,?,?,?,?,?)",
-                      (tid, k.video_id, round(k.start, 2), round(k.end, 2), i, k.shot_id))
+            c.execute("INSERT INTO timeline_clips(timeline_id,video_id,start_s,end_s,position,shot_id,track,at_s) VALUES(?,?,?,?,?,?,?,?)",
+                      (tid, k.video_id, round(k.start, 2), round(k.end, 2), i, k.shot_id, k.track,
+                       round(max(0.0, k.at or 0.0), 2) if k.track > 0 else None))
     touch(c, "timelines", tid)
     return timeline_dict(c, get_tl(c, tid))
 
@@ -362,7 +390,12 @@ def export_timeline(tid: int, body: ExportIn):
                      "WHERE k.timeline_id=? ORDER BY k.position, k.id", (tid,)).fetchall()
     if not rows:
         raise HTTPException(400, "timeline is empty")
-    clips = [{"video_id": r["video_id"], "native_id": r["native_id"], "url": r["url"], "start": r["start_s"], "end": r["end_s"]} for r in rows]
+    info = {r["video_id"]: (r["native_id"], r["url"]) for r in rows}
+    segs = layers.flatten([{"video_id": r["video_id"], "start": r["start_s"], "end": r["end_s"], "track": r["track"],
+                            "at": r["at_s"], "ref": r["id"]} for r in rows])
+    clips = [{"gap": True, "start": 0.0, "end": s["t1"] - s["t0"]} if s["gap"] else
+             {"gap": False, "video_id": s["video_id"], "native_id": info[s["video_id"]][0], "url": info[s["video_id"]][1],
+              "start": s["start"], "end": s["end"]} for s in segs]
     return exporter.start(t["name"], clips, body.height)
 
 
@@ -487,7 +520,75 @@ def duplicate_canvas(cid: int):
     c = con()
     r = get_cv(c, cid)
     cur = c.execute("INSERT INTO canvases(name, items) VALUES(?,?)", (f"{r['name']} copy", r["items"]))
+    c.execute("INSERT INTO canvas_comments(canvas_id,item_id,at_s,text,resolved,created_at) "
+              "SELECT ?,item_id,at_s,text,resolved,created_at FROM canvas_comments WHERE canvas_id=?", (cur.lastrowid, cid))
     return canvas_dict(get_cv(c, cur.lastrowid))
+
+
+# ---- canvas comments: pinned to an item (and, for video tiles, a timestamp), or to the whole canvas ----
+class CvCommentIn(BaseModel):
+    item_id: str | None = None
+    at: float | None = None
+    text: str
+
+
+class CvCommentPatch(BaseModel):
+    text: str | None = None
+    resolved: bool | None = None
+    at: float | None = None
+
+
+def cvc_dict(r):
+    return {"id": r["id"], "item_id": r["item_id"], "at": r["at_s"], "text": r["text"],
+            "resolved": bool(r["resolved"]), "created_at": r["created_at"]}
+
+
+def _clean_comment_text(t: str) -> str:
+    t = (t or "").strip()
+    if not t or len(t) > 2000:
+        raise HTTPException(400, "comment must be 1-2000 characters")
+    return t
+
+
+@app.get("/api/canvases/{cid}/comments")
+def canvas_comments(cid: int):
+    c = con()
+    get_cv(c, cid)
+    return [cvc_dict(r) for r in c.execute("SELECT * FROM canvas_comments WHERE canvas_id=? ORDER BY id", (cid,))]
+
+
+@app.post("/api/canvases/{cid}/comments")
+def add_canvas_comment(cid: int, b: CvCommentIn):
+    c = con()
+    get_cv(c, cid)
+    at = None
+    if b.at is not None:
+        if not math.isfinite(b.at) or b.at < 0:
+            raise HTTPException(400, "at must be a non-negative number")
+        at = round(b.at, 2)
+    cur = c.execute("INSERT INTO canvas_comments(canvas_id,item_id,at_s,text) VALUES(?,?,?,?)",
+                    (cid, b.item_id, at, _clean_comment_text(b.text)))
+    touch(c, "canvases", cid)
+    return cvc_dict(c.execute("SELECT * FROM canvas_comments WHERE id=?", (cur.lastrowid,)).fetchone())
+
+
+@app.patch("/api/canvases/{cid}/comments/{kid}")
+def patch_canvas_comment(cid: int, kid: int, p: CvCommentPatch):
+    c = con()
+    r = c.execute("SELECT * FROM canvas_comments WHERE id=? AND canvas_id=?", (kid, cid)).fetchone()
+    if not r:
+        raise HTTPException(404)
+    text = _clean_comment_text(p.text) if p.text is not None else r["text"]
+    at = r["at_s"] if p.at is None else round(max(0.0, p.at), 2)
+    c.execute("UPDATE canvas_comments SET text=?, resolved=?, at_s=? WHERE id=?",
+              (text, int(r["resolved"] if p.resolved is None else p.resolved), at, kid))
+    return cvc_dict(c.execute("SELECT * FROM canvas_comments WHERE id=?", (kid,)).fetchone())
+
+
+@app.delete("/api/canvases/{cid}/comments/{kid}")
+def delete_canvas_comment(cid: int, kid: int):
+    con().execute("DELETE FROM canvas_comments WHERE id=? AND canvas_id=?", (kid, cid))
+    return {"ok": True}
 
 
 @app.put("/api/canvases/{cid}/items")

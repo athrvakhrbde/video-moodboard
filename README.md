@@ -38,7 +38,10 @@ video, shot length and title; **≈ Similar** ranks shots by palette. `＋ Add` 
 
 **Timelines**: a gallery of timeline projects (new, rename, duplicate, delete; each opens at `#/timelines/<id>`), and a
 Clipchamp-style editor for each one. Media bin (shots / whole videos), preview player, and a timeline with a
-ruler, playhead, filmstrip clips, trim handles, split, reorder, duplicate, undo/redo and autosave. Pin comments to a
+ruler, playhead, filmstrip clips, trim handles, split, reorder, duplicate, undo/redo and autosave. **Layers**: add up to
+five layers above the base track; layer clips sit at any time and may leave gaps, and where clips overlap the highest
+layer covers the ones below (cut-aways / B-roll). Preview and export both play the flattened stack; empty stretches
+render black. Pin comments to a
 moment or a whole clip (they follow the footage through trims and reorders). **Export** renders an MP4 (720p/1080p):
 ffmpeg reads only the clipped ranges straight from each stream, re-encodes them and joins them. Only the final file
 is kept (`data/exports/`, cached by content).
@@ -46,8 +49,10 @@ Keys: Space play · S split · C comment · Del delete · arrows step · Ctrl/�
 
 **Canvases**: a gallery of canvas projects (same actions; `#/canvases/<id>`), and an infinite Figma-style canvas for each. Pan (scroll / Space+drag), zoom (Ctrl/⌘+scroll, pinch), marquee and
 shift selection, move, resize, duplicate, z-order, sticky notes and text. Drop in shots, whole videos, or a timeline's
-clips as playable tiles (double-click or ▶ plays in place). Autosaves; **Export PNG** renders the whole canvas.
-Keys: V select · H pan · N note · T text · Ctrl/⌘A · Shift+1 fit.
+clips as playable tiles (double-click or ▶ plays in place). **Trim**: select a video tile and drag the in/out handles
+(or type seconds) to choose which part plays; the marker previews a moment. **Comments** pin to a tile at a timestamp (or
+to the whole canvas); they show as dots on the tile and in a side panel. Autosaves; **Export PNG** renders the whole canvas.
+Keys: V select · H pan · N note · T text · C comment · Ctrl/⌘A · Shift+1 fit.
 
 ## Known limits
 
