@@ -192,6 +192,8 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
   // ---- player controller (plays effRef: the flattened layer stack) -------------------------------
   const playerRef = useRef(), loaded = useRef(null), pendingPause = useRef(false), settle = useRef(0), curIdx = useRef(0), raf = useRef()
   const gapClock = useRef({ t: 0, at: 0 })
+  const stall = useRef({ since: 0, kicked: false })
+  const trust = useRef(false)             // player clock is only believed once the current source is actually playing
   const setPlayhead = (x) => { tRef.current = x; setT(x) }
   const locate = (arr, time) => {
     const offs = layout(arr)
@@ -210,8 +212,9 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
     if (!p || !p.loadVideoById) return
     if (c.gap) { try { p.pauseVideo() } catch {} ; return }
     const m = clamp(c.start + (time - off), c.start, c.end)
-    if (loaded.current === c.native_id) { p.seekTo(m, true); play ? p.playVideo() : p.pauseVideo() }
+    if (loaded.current === c.native_id) { settle.current = performance.now() + 400; p.seekTo(m, true); play ? p.playVideo() : p.pauseVideo() }
     else {
+      trust.current = false
       loaded.current = c.native_id; pendingPause.current = !play; settle.current = performance.now() + 500
       p.loadVideoById({ videoId: c.native_id, startSeconds: m })
     }
@@ -245,6 +248,16 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
         return
       }
       const p = playerRef.current
+      let ps = 1
+      try { ps = p && p.getPlayerState ? p.getPlayerState() : 1 } catch {}
+      if (!trust.current || (ps !== 1 && ps !== 3)) { // the source is not playing (not started yet, blocked, or paused inside the player): nudge it once, then give up instead of freezing silently
+        const now = performance.now(), st = stall.current
+        if (!st.since) st.since = now
+        if (now - st.since > 3000 && !st.kicked) { st.kicked = true; try { p.playVideo() } catch {} }
+        if (now - st.since > 8000) { st.since = 0; st.kicked = false; pause(); setStatus('Player would not start. Press play again.') }
+        return
+      }
+      stall.current = { since: 0, kicked: false }
       if (!p || !p.getCurrentTime || performance.now() < settle.current) return
       const m = p.getCurrentTime()
       if (m >= c.end - 0.03) {
@@ -587,7 +600,9 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
         <section className="viewer">
           <div className="vstage">
             <YTPlayer controls={false} onReady={(p) => { playerRef.current = p; if (effRef.current.length) seek(tRef.current) }}
-              onState={(s) => { if (s === 1 && pendingPause.current) { pendingPause.current = false; try { playerRef.current.pauseVideo() } catch {} } }} />
+              onState={(s) => { if (s === 1) { trust.current = true; stall.current = { since: 0, kicked: false } }
+                if (s === 2 && playingRef.current && trust.current && performance.now() > settle.current + 300 && effRef.current[curIdx.current] && !effRef.current[curIdx.current].gap) pause() // paused from inside the player
+                if (s === 1 && pendingPause.current) { pendingPause.current = false; try { playerRef.current.pauseVideo() } catch {} } }} />
             {inGap && <div className="gapcover"><span>No clip on any layer</span></div>}
             <div className="vcover" onClick={togglePlay}>
               {!clips.length && <p><Icon name="film" size={28} /><b>Empty timeline</b><span>Click or drag shots from the media bin to start cutting.</span></p>}
