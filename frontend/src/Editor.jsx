@@ -148,6 +148,7 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
   const [drag, setDrag] = useState(null)      // reorder / move drag {uid, dx, target} (base) or {uid, at, track, ok} (layer)
   const [dropAt, setDropAt] = useState(null)  // media drop marker {track, index|time}
   const [exporting, setExporting] = useState(false)
+  const [live, setLive] = useState(false)   // the embedded player is actually showing moving video
   const [lanes, setLanes] = useState(1)       // number of visible lanes (1 = base only)
   const [activeLane, setActiveLane] = useState(0)
   const [comments, setComments] = useState([])
@@ -193,6 +194,7 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
   const playerRef = useRef(), loaded = useRef(null), pendingPause = useRef(false), settle = useRef(0), curIdx = useRef(0), raf = useRef()
   const gapClock = useRef({ t: 0, at: 0 })
   const stall = useRef({ since: 0, kicked: false })
+  const liveTimer = useRef()
   const trust = useRef(false)             // player clock is only believed once the current source is actually playing
   const setPlayhead = (x) => { tRef.current = x; setT(x) }
   const locate = (arr, time) => {
@@ -528,6 +530,13 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
   const total = totalOf(eff), tm = timesOf(clips)
   const here = eff.length ? eff[locate(eff, t).i] : null
   const inGap = !!(here && here.gap)
+  const posterSrc = (() => { // our own still of the current frame, shown whenever the player is not playing (hides YouTube's paused/loading overlays)
+    if (!here || here.gap) return null
+    const off = layout(eff)[locate(eff, t).i], srcT = here.start + (t - off)
+    const sh = shotsByVideo[here.video_id] || []
+    const s = sh.find((x) => x.start <= srcT + 0.001 && x.end > srcT) || sh[0]
+    return s ? s.image : null
+  })()
   const visibleSecs = Math.max(total + 8, (scrollRef.current ? scrollRef.current.clientWidth : 900) / pps)
   const tickStep = [0.5, 1, 2, 5, 10, 15, 30, 60].find((s) => s * pps >= 70) || 60
   const ticks = []
@@ -600,9 +609,11 @@ export default function Editor({ timeline, onRename, onSaved, shots, videos, vie
         <section className="viewer">
           <div className="vstage">
             <YTPlayer controls={false} onReady={(p) => { playerRef.current = p; if (effRef.current.length) seek(tRef.current) }}
-              onState={(s) => { if (s === 1) { trust.current = true; stall.current = { since: 0, kicked: false } }
+              onState={(s) => { clearTimeout(liveTimer.current); if (s === 1) liveTimer.current = setTimeout(() => setLive(true), 700); else setLive(false); // keep our still up through YouTube's start-up flash
+                 if (s === 1) { trust.current = true; stall.current = { since: 0, kicked: false } }
                 if (s === 2 && playingRef.current && trust.current && performance.now() > settle.current + 300 && effRef.current[curIdx.current] && !effRef.current[curIdx.current].gap) pause() // paused from inside the player
                 if (s === 1 && pendingPause.current) { pendingPause.current = false; try { playerRef.current.pauseVideo() } catch {} } }} />
+            {!inGap && !(playing && live) && posterSrc && <img className="vposter" src={posterSrc} alt="" draggable={false} />}
             {inGap && <div className="gapcover"><span>No clip on any layer</span></div>}
             <div className="vcover" onClick={togglePlay}>
               {!clips.length && <p><Icon name="film" size={28} /><b>Empty timeline</b><span>Click or drag shots from the media bin to start cutting.</span></p>}
