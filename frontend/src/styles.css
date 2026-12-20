@@ -460,3 +460,6 @@ input[type=range] { accent-color: var(--text); width: 120px; }
 .trim-foot { align-items: center; } .tfull { background: none; border: 0; padding: 0 4px; color: var(--accent); font: 500 11px var(--font); cursor: pointer; } .tfull:hover { text-decoration: underline; }
 .vposter { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; z-index: 1; pointer-events: none; }
 .vcover { z-index: 3; }
+
+/* touch: handles and clips must not scroll the page */
+.blk, .blk .h, .ruler, .playhead i, .trim-track .th, .ci { touch-action: none; }

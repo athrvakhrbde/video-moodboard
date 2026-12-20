@@ -150,7 +150,7 @@ function Trimmer({ it, title, dur, bounds, pins, mark, onMark, onBegin, onTrim, 
   )
 }
 
-export default function Canvas({ doc, onRename, onSaved, shots, videos, timelines, view, go }) {
+export default function Canvas({ doc, onRename, onSaved, shots, videos, timelines, onToTimeline, view, go }) {
   const activeId = doc.id
   const [items, setItemsRaw] = useState([])
   const itemsRef = useRef([])
@@ -279,10 +279,27 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
   const addTimeline = (t) => {
     if (!activeId || !t.clips.length) return
     const c = centerWorld(), W = 240
-    const row = t.clips.map((k, i) => makeMedia({ video_id: k.video_id, start: k.start, end: k.end, shot_id: k.shot_id, w: W }, { x: 0, y: 0 }))
+    // tiles in playback order (layers sit at their own time), bringing the timeline's comments along
+    const ordered = [...t.clips].sort((a, b) => (a.at ?? 0) - (b.at ?? 0) || a.track - b.track)
+    const row = ordered.map((k) => makeMedia({ video_id: k.video_id, start: k.start, end: k.end, shot_id: k.shot_id, w: W }, { x: 0, y: 0 }))
     let x = c.x - (row.length * (W + 20)) / 2
     row.forEach((it) => { it.x = r2(x); it.y = r2(c.y - it.h / 2); x += W + 20 })
     commit([...itemsRef.current, ...row]); setSel(row.map((i) => i.id))
+    api.comments(t.id).then(async (tcs) => {
+      const made = []
+      for (const cm of tcs) {
+        const tile = row.find((it) => it.video_id === cm.video_id && cm.at >= it.start - 0.001 && cm.at <= it.end + 0.001)
+        if (!tile) continue
+        try { made.push(await api.addCanvasComment(activeId, { item_id: tile.id, at: cm.at, text: cm.text })) } catch {}
+      }
+      if (made.length && activeRef.current === activeId) setComments((x) => [...x, ...made])
+    }).catch(() => {})
+  }
+  // trimmed tiles -> clips on a timeline (left to right), keeping their comments' timestamps
+  const sendToTimeline = () => {
+    const tiles = itemsRef.current.filter((i) => selRef.current.includes(i.id) && i.kind === 'media' && videoById[i.video_id]?.platform === 'youtube')
+      .sort((a, b) => a.x - b.x || a.y - b.y)
+    if (tiles.length && onToTimeline) onToTimeline(tiles.map((i) => ({ video_id: i.video_id, start: i.start, end: i.end, ...(i.shot_id ? { shot_id: i.shot_id } : {}) })))
   }
   const addText = (kind, at) => {
     const it = kind === 'note'
@@ -298,6 +315,9 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
     if (!src.length) return
     const copies = src.map((i) => ({ ...i, id: newId(), x: r2(i.x + 24), y: r2(i.y + 24) }))
     commit([...itemsRef.current, ...copies]); setSel(copies.map((c) => c.id))
+    const mine = comments.filter((c) => src.some((i) => i.id === c.item_id))
+    if (mine.length) Promise.all(mine.map((c) => api.addCanvasComment(activeId, { item_id: copies[src.findIndex((i) => i.id === c.item_id)].id, at: c.at ?? undefined, text: c.text }).catch(() => null)))
+      .then((made) => { if (activeRef.current === activeId) setComments((x) => [...x, ...made.filter(Boolean)]) })
   }
   const order = (front) => {
     const s = selRef.current, a = itemsRef.current.filter((i) => s.includes(i.id)), b = itemsRef.current.filter((i) => !s.includes(i.id))
@@ -610,6 +630,7 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
               {selItems.some((i) => i.kind !== 'media') && <><i className="vsep" />{COLORS.map((c) => <button key={c} className="sw" style={{ background: c }} title="Colour" aria-label={'Colour ' + c} onClick={() => recolor(c)} />)}</>}
               <i className="vsep" />
               <button className="icon-btn" onClick={dup} title="Duplicate (⌘D)" aria-label="Duplicate"><Icon name="copy" /></button>
+              {selItems.some((i) => i.kind === 'media' && videoById[i.video_id]?.platform === 'youtube') && <button className="icon-btn" onClick={sendToTimeline} title="Add the trimmed clip(s) to a timeline" aria-label="Add to timeline"><Icon name="timeline" /></button>}
               <button className="icon-btn" onClick={() => order(true)} title="Bring to front (])" aria-label="Bring to front"><Icon name="front" /></button>
               <button className="icon-btn" onClick={() => order(false)} title="Send to back ([)" aria-label="Send to back"><Icon name="back" /></button>
               <button className="icon-btn" onClick={del} title="Delete" aria-label="Delete"><Icon name="trash" /></button>

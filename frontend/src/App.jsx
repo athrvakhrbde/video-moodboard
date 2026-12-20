@@ -131,6 +131,19 @@ export default function App() {
       return updated.name
     } catch (e) { fail(e); return null }
   }
+  // Send several ranges (e.g. trimmed canvas tiles) to a timeline in order.
+  const addClips = async (specs, target) => {
+    try {
+      specs = specs.filter((s) => videoById[s.video_id]?.platform !== 'x')
+      if (!specs.length) { setErr('X videos can’t be used in timelines (X embeds can’t seek).'); return }
+      let t = target === 'new' ? null : pick(timelines, target)
+      if (!t) { t = await api.createTimeline(nextName('Untitled timeline', timelines)); setTimelines((l) => [...l, t]) }
+      let updated = t
+      for (const s of specs) updated = await api.addClip(t.id, s)
+      TL.replace(updated)
+      say(`Added ${specs.length} clip${specs.length > 1 ? 's' : ''} to “${updated.name}”`, { view: 'timelines', id: updated.id })
+    } catch (e) { fail(e) }
+  }
   const addToCanvas = async (shot, target) => {
     try {
       let c = target === 'new' ? null : pick(canvases, target)
@@ -166,7 +179,7 @@ export default function App() {
     const c = canvases.find((x) => x.id === id)
     body = c ? (
       <Canvas key={c.id} doc={c} onRename={(n) => CV.rename(c, n)} onSaved={CV.replace}
-        shots={Object.values(all)} videos={facets.videos} timelines={timelines} view={view} go={go} />
+        shots={Object.values(all)} videos={facets.videos} timelines={timelines} onToTimeline={addClips} view={view} go={go} />
     ) : <div className="shell"><AppBar view={view} go={go} /></div>
   } else if (view === 'timelines') {
     body = (
