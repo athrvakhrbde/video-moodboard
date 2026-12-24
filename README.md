@@ -36,6 +36,10 @@ Dev aid: `ingest --limit-videos N`, `ingest --limit-seconds S`, `ingest --urls o
 **Home**: masonry grid of every shot. Hover a YouTube shot to play its window. Filter by colour family, source
 video, shot length and title; **≈ Similar** ranks shots by palette. `＋ Add` lists your recent timelines and canvases (or starts a new one) and puts the shot there.
 
+**Add video** (top right on Home): paste a YouTube or X link and it is split into shots in the background (max 30
+minutes per video). On a host with `HF_TOKEN` + `BACKUP_REPO`, each added video is saved to that private dataset and
+merged back after a restart. YouTube may refuse requests from cloud hosts; if so, add from a local run.
+
 **Timelines**: a gallery of timeline projects (new, rename, duplicate, delete; each opens at `#/timelines/<id>`), and a
 Clipchamp-style editor for each one. Media bin (shots / whole videos), preview player, and a timeline with a
 ruler, playhead, filmstrip clips, trim handles, split, reorder, duplicate, undo/redo and autosave. **Layers**: add up to

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, authState } from './api'
 import AppBar from './AppBar.jsx'
+import AddVideo from './AddVideo.jsx'
 import ProjectIndex from './ProjectIndex.jsx'
 import ShotCard from './ShotCard.jsx'
 import ShotModal from './ShotModal.jsx'
@@ -49,6 +50,9 @@ export default function App() {
   const [len, setLen] = useState(0)
   const [similarOf, setSimilarOf] = useState(null)
   const [modal, setModal] = useState(null)
+  const [adding, setAdding] = useState(false)
+  const [rev, setRev] = useState(0)   // bumped when the library changes
+  const closeAdd = useCallback(() => setAdding(false), [])
   const [err, setErr] = useState('')
   const [toast, setToast] = useState(null)
   const [timelines, setTimelines] = useState([])
@@ -83,10 +87,17 @@ export default function App() {
       f.then((l) => { setShots(l); setLoading(false) }).catch((e) => { fail(e); setLoading(false) })
     }, 150)
     return () => clearTimeout(t)
-  }, [q, video, colors, len, similarOf, auth.authed])
+  }, [q, video, colors, len, similarOf, auth.authed, rev])
 
   const videoById = useMemo(() => Object.fromEntries(facets.videos.map((v) => [v.id, v])), [facets])
   const thumbFor = (it) => (it.shot_id && all[it.shot_id]?.image) || videoById[it.video_id]?.thumb
+
+  const onAdded = () => {
+    api.facets().then(setFacets).catch(fail)
+    api.shots().then((l) => setAll(Object.fromEntries(l.map((s) => [s.id, s])))).catch(fail)
+    setRev((n) => n + 1)
+  }
+  const showVideo = (vid) => { setAdding(false); setQ(''); setColors([]); setLen(0); setSimilarOf(null); setVideo(vid); go('home') }
 
   // ---- generic project helpers (timelines and canvases behave the same) ----
   const projects = (kind) => {
@@ -204,6 +215,7 @@ export default function App() {
           <label className="search"><Icon name="search" /><input placeholder="Search videos by title" value={q} onChange={(e) => { setQ(e.target.value); setSimilarOf(null) }} />
             {q && <button className="icon-btn sm" onClick={() => setQ('')} aria-label="Clear search"><Icon name="x" size={14} /></button>}
           </label>
+          <button className="btn primary" onClick={() => setAdding(true)} aria-label="Add video" title="Add a video"><Icon name="plus" /><span className="lab">Add video</span></button>
         </AppBar>
         <main className="page wide">
           <div className="filters">
@@ -234,7 +246,8 @@ export default function App() {
           </div>
           {!loading && shots.length === 0 && (
             <div className="empty"><div className="empty-art"><Icon name="search" size={28} /></div><h2>No shots match</h2>
-              <p>{filtered ? 'Try removing a filter.' : 'Run the ingest to fill your library.'}</p>
+              <p>{filtered ? 'Try removing a filter.' : 'Add a YouTube or X link to fill your library.'}</p>
+              {!filtered && <button className="btn primary" onClick={() => setAdding(true)}>Add video</button>}
               {filtered && <button className="btn" onClick={clear}>Clear filters</button>}</div>
           )}
         </main>
@@ -251,6 +264,7 @@ export default function App() {
     <>
       {body}
       <DialogHost />
+      <AddVideo open={adding} onOpen={() => setAdding(true)} onClose={closeAdd} onAdded={onAdded} onShow={showVideo} />
       <div className="snacks">
         {err && <div className="snack err"><span>{err}</span><button onClick={() => setErr('')} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>}
         {toast && <div className="snack"><Icon name="check" size={15} /><span>{toast.msg}</span><button className="link" onClick={() => { go(toast.to.view, toast.to.id); setToast(null) }}>Open</button></div>}

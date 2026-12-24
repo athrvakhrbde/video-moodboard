@@ -463,3 +463,16 @@ input[type=range] { accent-color: var(--text); width: 120px; }
 
 /* touch: handles and clips must not scroll the page */
 .blk, .blk .h, .ruler, .playhead i, .trim-track .th, .ci { touch-action: none; }
+
+/* ---------- add video ---------- */
+.add-row { display: flex; gap: 8px; } .add-row .input { flex: 1; min-width: 0; }
+.add-err { margin: 0; color: var(--danger); font-size: 12.5px; }
+.jobs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow: auto; }
+.jobs li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.jobs li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.jobs b { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jobs small { color: var(--faint); font-size: 12px; } .jobs li.failed small, .jobs li.failed .dot { color: var(--danger); } .jobs small.warn { color: #f5c14a; }
+.jobs .dot { width: 16px; display: flex; justify-content: center; }
+.spin { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.add-pill { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); font: 500 12.5px var(--font); box-shadow: var(--shadow); cursor: pointer; }

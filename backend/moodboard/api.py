@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, layers, persist, colorfam, config, db, export as exporter
+from . import auth, importer, layers, library, persist, colorfam, config, db, export as exporter
 
 app = FastAPI(title="Video Moodboard")
 app.middleware("http")(auth.gate)
@@ -23,6 +23,9 @@ async def backup_on_write(request, call_next):
 
 @app.on_event("startup")
 def _restore():
+    n = library.merge()  # before projects: they may use videos that were added at runtime
+    if n:
+        print(f"merged {n} added video(s)", flush=True)
     persist.boot_restore()
 
 
@@ -61,6 +64,25 @@ def shot_row(r) -> dict:
 
 SELECT = """SELECT s.*, v.title, v.platform, v.url, v.native_id, v.duration FROM shots s
             JOIN videos v ON v.id = s.video_id WHERE s.keyframe_path IS NOT NULL AND s.dominant_colors IS NOT NULL"""
+
+
+class AddVideo(BaseModel):
+    url: str
+
+
+@app.post("/api/videos")
+def add_video(body: AddVideo):
+    if len(body.url) > 500:
+        raise HTTPException(400, "That link is too long.")
+    try:
+        return importer.submit(body.url)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/videos/jobs")
+def video_jobs():
+    return importer.jobs()
 
 
 @app.get("/api/facets")

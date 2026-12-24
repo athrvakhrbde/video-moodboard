@@ -18,8 +18,9 @@ def log(*a):
 
 
 class Ingest:
-    def __init__(self, limit_seconds=None):
+    def __init__(self, limit_seconds=None, on_step=None):
         self.con = db.connect()
+        self.on_step = on_step or (lambda text: None)  # progress for the in-app "Add video"
         self.limit_seconds = limit_seconds  # dev aid: only analyse the first N seconds
         self._info = {}
 
@@ -73,6 +74,7 @@ class Ingest:
 
         dp = DETECT_PARAMS + (f";lim={self.limit_seconds}" if self.limit_seconds else "")
         if not db.stage_done(self.con, f"v:{vid}", "detect", dp):
+            self.on_step("Finding shots")
             try:
                 self.do_detect(url, row, dp)
             except Exception as e:  # record it so it shows up in `stages` and is retried next run
@@ -88,10 +90,12 @@ class Ingest:
         if pending_kf:
             info = self.info(url)
             f = sources.pick_stream(info, config.KEYFRAME_MAX_HEIGHT)
-            for s in pending_kf:
+            for n, s in enumerate(pending_kf, 1):
+                self.on_step(f"Grabbing frames {n} of {len(pending_kf)}")
                 db.invalidate(self.con, f"s:{s['id']}", ["keyframe"])  # file may have gone missing
                 self.guarded(f"s:{s['id']}", "keyframe", "", lambda s=s: self.do_keyframe(s, f))
             log(f"  keyframes: {len(pending_kf)} attempted")
+        self.on_step("Reading colours")
         for s in self.con.execute("SELECT * FROM shots WHERE video_id=? ORDER BY idx", (vid,)).fetchall():
             if not s["keyframe_path"] or not db.stage_done(self.con, f"s:{s['id']}", "keyframe"):
                 continue

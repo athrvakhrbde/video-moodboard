@@ -11,6 +11,8 @@ export const api = {
   authStatus: () => fetch('/api/auth/status').then((r) => r.json()),
   login: (password) => send('POST', '/api/auth/login', { password }),
   logout: () => send('POST', '/api/auth/logout'),
+  addVideo: (url) => send('POST', '/api/videos', { url }),
+  videoJobs: () => fetch('/api/videos/jobs').then(j),
   facets: () => fetch('/api/facets').then(j),
   shots: (p = {}) => {
     const qs = new URLSearchParams()
