@@ -6,7 +6,7 @@ import Icon from './Icon.jsx'
 import { Crumb, Segmented, Status } from './ui.jsx'
 
 const VID_TYPE = 'application/x-video-id'
-const COLORS = ['#ffd24a', '#7ad0ff', '#9be39b', '#ff9fb2', '#d4b3ff', '#f1efea']
+const COLORS = ['#f2f2f2', '#d4d4d4', '#b5b5b5', '#8f8f8f']
 const MEDIA_W = 320
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n))
 const r2 = (n) => Math.round(n * 100) / 100
@@ -40,12 +40,12 @@ async function exportPng(name, items, imageOf, labelOf) {
   const g = cv.getContext('2d')
   g.scale(scale, scale)
   g.fillStyle = '#17171a'; g.fillRect(0, 0, bw, bh)
-  g.fillStyle = '#f1efea'; g.font = '600 22px system-ui, sans-serif'; g.fillText(name, pad, pad - 14)
+  g.fillStyle = '#f2f2f2'; g.font = '600 22px system-ui, sans-serif'; g.fillText(name, pad, pad - 14)
   g.translate(pad - minX, pad - minY + 20)
   const imgs = await Promise.all(items.map((i) => (i.kind === 'media' && imageOf(i) ? loadImg(imageOf(i)) : null)))
   items.forEach((it, k) => {
     g.save()
-    g.beginPath(); g.roundRect(it.x, it.y, it.w, it.h, it.kind === 'text' ? 0 : 10)
+    g.beginPath(); g.rect(it.x, it.y, it.w, it.h)
     if (it.kind === 'media') {
       g.clip(); g.fillStyle = '#000'; g.fillRect(it.x, it.y, it.w, it.h)
       const im = imgs[k]
@@ -55,7 +55,7 @@ async function exportPng(name, items, imageOf, labelOf) {
       }
       g.font = '12px system-ui, sans-serif'
       const label = labelOf(it), tw = Math.min(g.measureText(label).width + 14, it.w - 12)
-      g.fillStyle = '#000b'; g.beginPath(); g.roundRect(it.x + 6, it.y + it.h - 26, tw, 20, 10); g.fill()
+      g.fillStyle = '#000b'; g.beginPath(); g.rect(it.x + 6, it.y + it.h - 26, tw, 20); g.fill()
       g.fillStyle = '#fff'; g.save(); g.beginPath(); g.rect(it.x + 6, it.y + it.h - 26, tw, 20); g.clip()
       g.fillText(label, it.x + 13, it.y + it.h - 12); g.restore()
     } else if (it.kind === 'note') {
@@ -63,7 +63,7 @@ async function exportPng(name, items, imageOf, labelOf) {
       g.fillStyle = '#111'; g.font = '16px system-ui, sans-serif'
       wrap(g, it.text || '', it.w - 24).forEach((l, n) => g.fillText(l, it.x + 12, it.y + 28 + n * 22))
     } else {
-      g.fillStyle = it.color || '#f1efea'; g.font = `600 ${it.size || 28}px system-ui, sans-serif`
+      g.fillStyle = it.color || '#f2f2f2'; g.font = `600 ${it.size || 28}px system-ui, sans-serif`
       wrap(g, it.text || '', it.w).forEach((l, n) => g.fillText(l, it.x, it.y + (it.size || 28) * 1.1 + n * (it.size || 28) * 1.25))
     }
     g.restore()
@@ -304,7 +304,7 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
   const addText = (kind, at) => {
     const it = kind === 'note'
       ? { id: newId(), kind, x: r2(at.x - 110), y: r2(at.y - 80), w: 220, h: 160, text: '', color: COLORS[0] }
-      : { id: newId(), kind, x: r2(at.x - 8), y: r2(at.y - 20), w: 300, h: 44, size: 28, text: '', color: '#f1efea' }
+      : { id: newId(), kind, x: r2(at.x - 8), y: r2(at.y - 20), w: 300, h: 44, size: 28, text: '', color: '#f2f2f2' }
     commit([...itemsRef.current, it]); setSel([it.id]); startEdit(it.id); setTool('select')
   }
 
@@ -606,7 +606,7 @@ export default function Canvas({ doc, onRename, onSaved, shots, videos, timeline
               const editing = editingId === it.id
               return (
                 <div key={it.id} className={'ci ' + it.kind + (selected ? ' sel' : '')}
-                  style={{ ...base, ...(it.kind === 'note' ? { background: it.color || COLORS[0] } : { color: it.color || '#f1efea', fontSize: it.size || 28 }) }}
+                  style={{ ...base, ...(it.kind === 'note' ? { background: it.color || COLORS[0] } : { color: it.color || '#f2f2f2', fontSize: it.size || 28 }) }}
                   onPointerDown={(e) => onItemDown(e, it)} onDoubleClick={() => startEdit(it.id)}>
                   {editing
                     ? <textarea autoFocus defaultValue={it.text} placeholder={it.kind === 'note' ? 'Type a note…' : 'Text'}

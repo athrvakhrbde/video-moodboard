@@ -1,0 +1,31 @@
+/* Moodboard design tokens: minimal, monochrome, sharp. Change the look here; see DESIGN.md for the rules. */
+:root {
+  /* greys, darkest to lightest */
+  --bg: #0a0a0a;
+  --surface: #101010;
+  --raised: #161616;
+  --hover: #1d1d1d;
+  --active: #262626;
+  --line: rgba(255, 255, 255, .10);
+  --line-2: rgba(255, 255, 255, .18);
+  --faint: #707070;
+  --dim: #a3a3a3;
+  --text: #ededed;
+
+  /* roles: all neutral on purpose */
+  --accent: #ffffff;
+  --accent-soft: rgba(255, 255, 255, .16);
+  --danger: #ffffff;
+  --ok: #ededed;
+
+  /* shape and depth */
+  --radius: 0px;
+  --r-sm: var(--radius); --r-md: var(--radius); --r-lg: var(--radius);
+  --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  --bar-h: 52px;
+
+  /* type */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: dark;
+}

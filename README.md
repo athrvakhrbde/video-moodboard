@@ -44,6 +44,8 @@ run, then `cd backend && .venv/bin/python -m moodboard.cli publish --repo <user/
 **Patterns**: a gallery of still images. Add, drop or paste JPEG/PNG/WebP/GIF files (up to 20 MB), then search by
 name or filter by colour. Saved to the same private dataset as added videos.
 
+The look is defined in [DESIGN.md](DESIGN.md).
+
 **Timelines**: a gallery of timeline projects (new, rename, duplicate, delete; each opens at `#/timelines/<id>`), and a
 Clipchamp-style editor for each one. Media bin (shots / whole videos), preview player, and a timeline with a
 ruler, playhead, filmstrip clips, trim handles, split, reorder, duplicate, undo/redo and autosave. **Layers**: add up to
