@@ -1,5 +1,6 @@
 // Small stroke icon set (24px grid). One consistent weight instead of emoji.
 const P = {
+  image: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M4 18l5.5-5 3.5 3 3-2.5 4.5 4" /></>,
   grid: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
   timeline: <><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M8 5v14M16 5v14M3.5 12h4.5M16 12h4.5" /></>,
   canvas: <path d="M7 3v18M17 3v18M3 7h18M3 17h18" />,

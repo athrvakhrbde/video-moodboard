@@ -1,7 +1,7 @@
 import Icon, { Logo } from './Icon.jsx'
 import { authState } from './api'
 
-const NAV = [['home', 'Home', 'grid'], ['timelines', 'Timelines', 'timeline'], ['canvases', 'Canvases', 'canvas']]
+const NAV = [['home', 'Home', 'grid'], ['timelines', 'Timelines', 'timeline'], ['canvases', 'Canvases', 'canvas'], ['patterns', 'Patterns', 'image']]
 
 // One shell for every screen. `children` fills the right-hand side (search, breadcrumb, actions...).
 export default function AppBar({ view, go, children }) {

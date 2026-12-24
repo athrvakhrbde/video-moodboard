@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, importer, layers, library, persist, colorfam, config, db, export as exporter
+from . import auth, importer, layers, library, patterns, persist, colorfam, config, db, export as exporter
 
 app = FastAPI(title="Video Moodboard")
 app.middleware("http")(auth.gate)
@@ -30,6 +30,7 @@ def _restore():
 
 
 app.include_router(auth.router)
+app.include_router(patterns.router)
 FRONTEND = config.ROOT / "frontend" / "dist"
 
 

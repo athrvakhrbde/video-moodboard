@@ -41,6 +41,9 @@ minutes per video). On a host with `HF_TOKEN` + `BACKUP_REPO`, each added video 
 merged back after a restart. YouTube refuses requests from many cloud hosts (Render included): add the video in a local
 run, then `cd backend && .venv/bin/python -m moodboard.cli publish --repo <user/dataset>` and restart the host.
 
+**Patterns**: a gallery of still images. Add, drop or paste JPEG/PNG/WebP/GIF files (up to 20 MB), then search by
+name or filter by colour. Saved to the same private dataset as added videos.
+
 **Timelines**: a gallery of timeline projects (new, rename, duplicate, delete; each opens at `#/timelines/<id>`), and a
 Clipchamp-style editor for each one. Media bin (shots / whole videos), preview player, and a timeline with a
 ruler, playhead, filmstrip clips, trim handles, split, reorder, duplicate, undo/redo and autosave. **Layers**: add up to

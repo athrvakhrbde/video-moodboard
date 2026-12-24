@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, authState } from './api'
 import AppBar from './AppBar.jsx'
 import AddVideo from './AddVideo.jsx'
+import Patterns from './Patterns.jsx'
 import ProjectIndex from './ProjectIndex.jsx'
 import ShotCard from './ShotCard.jsx'
 import ShotModal from './ShotModal.jsx'
@@ -18,7 +19,7 @@ const LENGTHS = [
   { label: '3–6s', min: 3, max: 6 },
   { label: '6s +', min: 6, max: 1e9 },
 ]
-const VIEWS = ['home', 'timelines', 'canvases']
+const VIEWS = ['home', 'timelines', 'canvases', 'patterns']
 const parseHash = () => {
   const [v, id] = location.hash.replace(/^#\/?/, '').split('/')
   return { view: VIEWS.includes(v) ? v : 'home', id: Number(id) || null }
@@ -200,6 +201,8 @@ export default function App() {
         metaOf={(t) => `${t.clips.length} clip${t.clips.length === 1 ? '' : 's'} · ${mmss(t.duration)}`}
         onOpen={(pid) => go('timelines', pid)} onCreate={TL.create} onRename={TL.rename} onDuplicate={TL.duplicate} onDelete={TL.remove} />
     )
+  } else if (view === 'patterns') {
+    body = <Patterns go={go} colorList={facets.colors} onError={fail} />
   } else if (view === 'canvases') {
     body = (
       <ProjectIndex view={view} go={go} title="Canvases" icon="canvas" noun="canvas"

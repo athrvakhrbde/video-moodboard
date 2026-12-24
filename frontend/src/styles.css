@@ -476,3 +476,9 @@ input[type=range] { accent-color: var(--text); width: 120px; }
 .spin { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .add-pill { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); font: 500 12.5px var(--font); box-shadow: var(--shadow); cursor: pointer; }
+
+/* ---------- patterns ---------- */
+.pat-full { display: block; width: 100%; max-height: 70vh; object-fit: contain; background: #000; }
+figure.card a.hud-btn { color: #fff; text-decoration: none; }
+a.btn { text-decoration: none; }
+.dropzone { position: fixed; inset: 10px; z-index: 55; pointer-events: none; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 18px; background: rgba(10,10,12,.82); font-size: 16px; font-weight: 600; }
