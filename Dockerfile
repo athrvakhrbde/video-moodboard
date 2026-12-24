@@ -10,6 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
  && useradd -m -u 1000 user
 USER user
 ENV HOME=/home/user MOODBOARD_DATA=/home/user/data PYTHONUNBUFFERED=1
+# The owner chose to run the hosted app without a password. Delete this line to require APP_PASSWORD again.
+ENV OPEN_ACCESS=1
 WORKDIR /home/user/app
 COPY --chown=user backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt

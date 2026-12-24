@@ -13,7 +13,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-PASSWORD = os.getenv("APP_PASSWORD", "")
+# OPEN_ACCESS=1 switches the gate off even when a password is configured: anyone with the URL can read and change everything.
+PASSWORD = "" if os.getenv("OPEN_ACCESS") == "1" else os.getenv("APP_PASSWORD", "")
 SECRET = (os.getenv("SESSION_SECRET") or hashlib.sha256(("moodboard:" + PASSWORD).encode()).hexdigest()).encode()
 COOKIE = "mb_session"
 TTL = 30 * 86400
