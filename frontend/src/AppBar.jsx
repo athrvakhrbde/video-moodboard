@@ -16,7 +16,8 @@ export default function AppBar({ view, go, children }) {
         ))}
       </nav>
       <div className="appbar-slot">{children}</div>
-      {authState.required && <button className="icon-btn" title="Sign out" aria-label="Sign out" onClick={() => window.dispatchEvent(new Event('sign-out'))}><Icon name="lock" /></button>}
+      {authState.required && !authState.authed && <button className="btn" onClick={() => window.dispatchEvent(new Event('sign-in'))} title="You are viewing. Sign in to make changes."><Icon name="lock" /><span className="lab">Sign in</span></button>}
+      {authState.required && authState.authed && <button className="icon-btn" title="Sign out" aria-label="Sign out" onClick={() => window.dispatchEvent(new Event('sign-out'))}><Icon name="lock" /></button>}
     </header>
   )
 }

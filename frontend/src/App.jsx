@@ -60,6 +60,7 @@ export default function App() {
   const [canvases, setCanvases] = useState([])
   const [ready, setReady] = useState(false)
   const [auth, setAuth] = useState({ checked: false, required: false, authed: true })
+  const [signIn, setSignIn] = useState(false) // visitors browse; the sign-in screen appears only when asked for
   const loadAll = () => {
     api.facets().then(setFacets).catch(fail)
     api.shots().then((l) => setAll(Object.fromEntries(l.map((s) => [s.id, s])))).catch(fail)
@@ -67,19 +68,21 @@ export default function App() {
   }
   useEffect(() => {
     api.authStatus()
-      .then((a) => { authState.required = a.required; setAuth({ checked: true, ...a }); if (a.authed) loadAll() })
+      .then((a) => { authState.required = a.required; authState.authed = a.authed; setAuth({ checked: true, ...a }); loadAll() })
       .catch(() => { setAuth({ checked: true, required: false, authed: true }); loadAll() })
-    const f = () => setAuth((a) => (a.required ? { ...a, authed: false } : a))
-    const o = () => api.logout().finally(() => { setAuth((a) => ({ ...a, authed: false })); setTimelines([]); setCanvases([]); setReady(false) })
+    const f = () => { if (!authState.required) return; setAuth((a) => ({ ...a, authed: false })); authState.authed = false; setSignIn(true) } // a change was refused
+    const i = () => setSignIn(true)
+    window.addEventListener('sign-in', i)
+    const o = () => api.logout().finally(() => location.reload())
     window.addEventListener('auth-required', f); window.addEventListener('sign-out', o)
-    return () => { window.removeEventListener('auth-required', f); window.removeEventListener('sign-out', o) }
+    return () => { window.removeEventListener('auth-required', f); window.removeEventListener('sign-out', o); window.removeEventListener('sign-in', i) }
   }, [])
 
   const fail = (e) => setErr(String(e.message || e))
   const say = (msg, to) => { setToast({ msg, to }); clearTimeout(say.t); say.t = setTimeout(() => setToast(null), 4000) }
 
   useEffect(() => {
-    if (!auth.checked || !auth.authed) return // don't ask for shots before we know we're signed in
+    if (!auth.checked) return
     setLoading(true)
     const t = setTimeout(() => {
       const f = similarOf
@@ -88,7 +91,7 @@ export default function App() {
       f.then((l) => { setShots(l); setLoading(false) }).catch((e) => { fail(e); setLoading(false) })
     }, 150)
     return () => clearTimeout(t)
-  }, [q, video, colors, len, similarOf, auth.checked, auth.authed, rev])
+  }, [q, video, colors, len, similarOf, auth.checked, rev])
 
   const videoById = useMemo(() => Object.fromEntries(facets.videos.map((v) => [v.id, v])), [facets])
   const thumbFor = (it) => (it.shot_id && all[it.shot_id]?.image) || videoById[it.video_id]?.thumb
@@ -218,7 +221,7 @@ export default function App() {
           <label className="search"><Icon name="search" /><input placeholder="Search videos by title" value={q} onChange={(e) => { setQ(e.target.value); setSimilarOf(null) }} />
             {q && <button className="icon-btn sm" onClick={() => setQ('')} aria-label="Clear search"><Icon name="x" size={14} /></button>}
           </label>
-          <button className="btn primary" onClick={() => setAdding(true)} aria-label="Add video" title="Add a video"><Icon name="plus" /><span className="lab">Add video</span></button>
+          <button className="btn primary owner" onClick={() => setAdding(true)} aria-label="Add video" title="Add a video"><Icon name="plus" /><span className="lab">Add video</span></button>
         </AppBar>
         <main className="page wide">
           <div className="filters">
@@ -261,10 +264,11 @@ export default function App() {
   }
 
   if (!auth.checked) return null
-  if (!auth.authed) return <Login onDone={() => { setErr(''); setAuth((a) => ({ ...a, authed: true })); loadAll() }} />
+  // reload after signing in: screens drop any change that was refused while viewing
+  if (signIn) return <Login onDone={() => location.reload()} onCancel={() => location.reload()} />
 
   return (
-    <>
+    <div className={auth.authed ? undefined : 'viewing'}>
       {body}
       <DialogHost />
       <AddVideo open={adding} onOpen={() => setAdding(true)} onClose={closeAdd} onAdded={onAdded} onShow={showVideo} />
@@ -272,6 +276,6 @@ export default function App() {
         {err && <div className="snack err"><span>{err}</span><button onClick={() => setErr('')} aria-label="Dismiss"><Icon name="x" size={14} /></button></div>}
         {toast && <div className="snack"><Icon name="check" size={15} /><span>{toast.msg}</span><button className="link" onClick={() => { go(toast.to.view, toast.to.id); setToast(null) }}>Open</button></div>}
       </div>
-    </>
+    </div>
   )
 }

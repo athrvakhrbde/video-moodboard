@@ -468,3 +468,6 @@ button, input, select, textarea { border-radius: var(--radius); }
 .blk.invalid { outline: 2px dashed var(--text); outline-offset: 2px; }
 .status.busy i { opacity: .5; }
 .pin.clipn { background: var(--bg); border-color: var(--text); }
+
+/* visitors: hide the obvious edit entry points (the server refuses every change anyway) */
+.viewing .owner, .viewing .hud-btn[aria-label="Delete"], .viewing .empty .btn.primary, .viewing .pmenu { display: none; }

@@ -67,7 +67,7 @@ export default function Patterns({ go, colorList, onError }) {
     <div className="shell">
       <AppBar view="patterns" go={go}>
         <label className="search"><Icon name="search" /><input placeholder="Search patterns" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <button className="btn primary" onClick={() => input.current.click()} aria-label="Add images"><Icon name="plus" /><span className="lab">Add images</span></button>
+        <button className="btn primary owner" onClick={() => input.current.click()} aria-label="Add images"><Icon name="plus" /><span className="lab">Add images</span></button>
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
       </AppBar>
       <main className="page wide">
@@ -78,7 +78,7 @@ export default function Patterns({ go, colorList, onError }) {
                 onClick={() => setColors((l) => (l.includes(c.name) ? l.filter((x) => x !== c.name) : [...l, c.name]))} />
             ))}
           </div>
-          <span className="hint">{busy ? <><i className="spin" /> Uploading {busy}…</> : 'Drop or paste images anywhere on this page.'}</span>
+          <span className="hint owner">{busy ? <><i className="spin" /> Uploading {busy}…</> : 'Drop or paste images anywhere on this page.'}</span>
           {filtered && <button className="btn ghost" onClick={() => { setQ(''); setColors([]) }}><Icon name="x" size={14} />Clear</button>}
         </div>
 
@@ -117,9 +117,9 @@ export default function Patterns({ go, colorList, onError }) {
                 <div><h2>{open.name}</h2><p className="sub">{open.w} × {open.h}</p></div>
                 <div className="row">
                   <span className="dots lg">{open.colors.map((c) => <i key={c.hex} style={{ background: c.hex }} title={c.hex} />)}</span>
-                  <button className="btn" onClick={() => rename(open)}>Rename</button>
+                  <button className="btn owner" onClick={() => rename(open)}>Rename</button>
                   <a className="btn" href={open.image} download={`${open.name}.${open.image.split('.').pop()}`}><Icon name="download" />Download</a>
-                  <button className="btn" onClick={() => remove(open)}><Icon name="trash" />Delete</button>
+                  <button className="btn owner" onClick={() => remove(open)}><Icon name="trash" />Delete</button>
                 </div>
               </div>
             </div>

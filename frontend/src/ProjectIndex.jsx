@@ -24,7 +24,7 @@ export default function ProjectIndex({ view, go, title, blurb, icon, noun, items
             <h1>{title}</h1>
             <p>{blurb}</p>
           </div>
-          <button className="btn primary" onClick={onCreate}><Icon name="plus" />New {noun}</button>
+          <button className="btn primary owner" onClick={onCreate}><Icon name="plus" />New {noun}</button>
         </div>
 
         {sorted.length === 0 ? (
@@ -36,7 +36,7 @@ export default function ProjectIndex({ view, go, title, blurb, icon, noun, items
           </div>
         ) : (
           <div className="pgrid">
-            <button className="pcard new" onClick={onCreate}>
+            <button className="pcard new owner" onClick={onCreate}>
               <div className="pthumb"><Icon name="plus" size={22} /><span>New {noun}</span></div>
             </button>
             {sorted.map((p) => (

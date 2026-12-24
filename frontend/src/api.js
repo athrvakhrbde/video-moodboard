@@ -1,4 +1,4 @@
-export const authState = { required: false }
+export const authState = { required: false, authed: true }
 const j = async (r) => {
   if (r.status === 401) window.dispatchEvent(new Event('auth-required'))
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`)
