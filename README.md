@@ -38,7 +38,8 @@ video, shot length and title; **≈ Similar** ranks shots by palette. `＋ Add` 
 
 **Add video** (top right on Home): paste a YouTube or X link and it is split into shots in the background (max 30
 minutes per video). On a host with `HF_TOKEN` + `BACKUP_REPO`, each added video is saved to that private dataset and
-merged back after a restart. YouTube may refuse requests from cloud hosts; if so, add from a local run.
+merged back after a restart. YouTube refuses requests from many cloud hosts (Render included): add the video in a local
+run, then `cd backend && .venv/bin/python -m moodboard.cli publish --repo <user/dataset>` and restart the host.
 
 **Timelines**: a gallery of timeline projects (new, rename, duplicate, delete; each opens at `#/timelines/<id>`), and a
 Clipchamp-style editor for each one. Media bin (shots / whole videos), preview player, and a timeline with a
