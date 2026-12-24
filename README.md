@@ -76,5 +76,5 @@ Keys: V select · H pan · N note · T text · C comment · Ctrl/⌘A · Shift+1
 - Comments are not rendered into exported videos.
 
 ## Access
-The hosted app currently has **no password** (`ENV OPEN_ACCESS=1` in the Dockerfile): anyone with the link can view,
-edit and delete. Delete that line and redeploy to require `APP_PASSWORD` again.
+With `APP_PASSWORD` set, anyone with the link can browse; only someone signed in with the password can add, edit,
+delete or export. Without it (local runs) everything is open.

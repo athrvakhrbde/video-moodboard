@@ -1,20 +1,21 @@
-"""Optional shared-password gate. Set APP_PASSWORD to turn it on; unset = open (local dev).
+"""Owner password. Set APP_PASSWORD and everyone can look, but only a signed-in owner can change anything;
+unset = fully open (local dev).
 
-A signed, expiring, HttpOnly cookie is issued on login. It guards /api/* and /media/* (the data);
-the static app shell stays public so the login screen can load. Changing the password (or
+A signed, expiring, HttpOnly cookie is issued on login. Reading /api/* and the images is public; every other
+method, and every other file under /media (the database, exports), needs the cookie. Changing the password (or
 SESSION_SECRET) signs everyone out.
 """
 import hashlib
 import hmac
 import os
+import posixpath
 import time
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-# OPEN_ACCESS=1 switches the gate off even when a password is configured: anyone with the URL can read and change everything.
-PASSWORD = "" if os.getenv("OPEN_ACCESS") == "1" else os.getenv("APP_PASSWORD", "")
+PASSWORD = os.getenv("APP_PASSWORD", "")
 SECRET = (os.getenv("SESSION_SECRET") or hashlib.sha256(("moodboard:" + PASSWORD).encode()).hexdigest()).encode()
 COOKIE = "mb_session"
 TTL = 30 * 86400
@@ -47,9 +48,21 @@ def _ip(request: Request) -> str:
     return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")
 
 
+PUBLIC_MEDIA = ("/media/keyframes/", "/media/patterns/")
+
+
+def public(method: str, path: str) -> bool:
+    """What a visitor who isn't signed in may do: read the API and see images. Nothing else."""
+    if method not in ("GET", "HEAD", "OPTIONS"):
+        return False
+    path = posixpath.normpath(path)  # /media/patterns/../moodboard.db must not count as an image
+    return path.startswith("/api/") or (path.startswith(PUBLIC_MEDIA) and path.endswith((".jpg", ".png")))
+
+
 async def gate(request: Request, call_next):
     p = request.url.path
-    if enabled() and (p.startswith("/api/") or p.startswith("/media/")) and not p.startswith("/api/auth/"):
+    guarded = p.startswith("/api/") or p.startswith("/media")
+    if enabled() and guarded and not p.startswith("/api/auth/") and not public(request.method, p):
         if not valid(request.cookies.get(COOKIE)):
             return JSONResponse({"detail": "Authentication required"}, status_code=401)
     return await call_next(request)
