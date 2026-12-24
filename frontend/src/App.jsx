@@ -78,7 +78,7 @@ export default function App() {
   const say = (msg, to) => { setToast({ msg, to }); clearTimeout(say.t); say.t = setTimeout(() => setToast(null), 4000) }
 
   useEffect(() => {
-    if (!auth.authed) return
+    if (!auth.checked || !auth.authed) return // don't ask for shots before we know we're signed in
     setLoading(true)
     const t = setTimeout(() => {
       const f = similarOf
@@ -87,7 +87,7 @@ export default function App() {
       f.then((l) => { setShots(l); setLoading(false) }).catch((e) => { fail(e); setLoading(false) })
     }, 150)
     return () => clearTimeout(t)
-  }, [q, video, colors, len, similarOf, auth.authed, rev])
+  }, [q, video, colors, len, similarOf, auth.checked, auth.authed, rev])
 
   const videoById = useMemo(() => Object.fromEntries(facets.videos.map((v) => [v.id, v])), [facets])
   const thumbFor = (it) => (it.shot_id && all[it.shot_id]?.image) || videoById[it.video_id]?.thumb
@@ -258,7 +258,7 @@ export default function App() {
   }
 
   if (!auth.checked) return null
-  if (!auth.authed) return <Login onDone={() => { setAuth((a) => ({ ...a, authed: true })); loadAll() }} />
+  if (!auth.authed) return <Login onDone={() => { setErr(''); setAuth((a) => ({ ...a, authed: true })); loadAll() }} />
 
   return (
     <>

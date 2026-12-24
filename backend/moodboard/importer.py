@@ -80,7 +80,7 @@ def submit(url: str) -> dict:
 
 def _friendly(msg: str) -> str:
     m = msg.lower()
-    if "confirm you" in m and "bot" in m or "http error 429" in m or "http error 403" in m:
+    if "confirm you" in m and "bot" in m or "http error 429" in m or "http error 403" in m or "failed to extract any player response" in m:
         return "YouTube refused this server's request (it blocks many cloud hosts). Add the video from the app running on your computer."
     if "private video" in m or "video unavailable" in m or "not available" in m:
         return "That video is private, removed or not available."
