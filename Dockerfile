@@ -10,6 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
  && useradd -m -u 1000 user
 USER user
 ENV HOME=/home/user MOODBOARD_DATA=/home/user/data PYTHONUNBUFFERED=1
+# Pinged every 10 min so Render's free plan does not stop the service (moodboard/keepawake.py).
+ENV KEEP_AWAKE_URL=https://video-moodboard.onrender.com
 WORKDIR /home/user/app
 COPY --chown=user backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
