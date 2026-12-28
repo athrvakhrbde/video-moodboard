@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, importer, layers, library, patterns, persist, colorfam, config, db, export as exporter
+from . import auth, importer, keepawake, layers, library, patterns, persist, colorfam, config, db, export as exporter
 
 app = FastAPI(title="Video Moodboard")
 app.middleware("http")(auth.gate)
@@ -27,6 +27,7 @@ def _restore():
     if n:
         print(f"merged {n} added video(s)", flush=True)
     persist.boot_restore()
+    keepawake.start()
 
 
 app.include_router(auth.router)
