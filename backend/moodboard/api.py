@@ -27,6 +27,7 @@ def _restore():
     if n:
         print(f"merged {n} added video(s)", flush=True)
     persist.boot_restore()
+    patterns.start_fetch()
     keepawake.start()
 
 

@@ -10,8 +10,11 @@ const why = (e) => {
 }
 const baseName = (f) => (f.name && f.name !== 'image.png' ? f.name.replace(/\.[^.]+$/, '') : 'Pasted image')
 
+const SECTIONS = [['', 'Patterns'], ['rings', 'Rings']]
+
 export default function Patterns({ go, colorList, onError }) {
   const [items, setItems] = useState(null)
+  const [group, setGroup] = useState('') // which section is showing; new images are added to it
   const [q, setQ] = useState('')
   const [colors, setColors] = useState([])
   const [open, setOpen] = useState(null)
@@ -27,10 +30,10 @@ export default function Patterns({ go, colorList, onError }) {
     setBusy((n) => n + images.length)
     for (const f of images) {
       try {
-        const { warning, duplicate, ...p } = await api.addPattern(f, baseName(f))
+        const { warning, duplicate, ...p } = await api.addPattern(f, baseName(f), group)
         setItems((l) => [p, ...(l || []).filter((x) => x.id !== p.id)])
         if (warning) onError(warning)
-        if (duplicate) onError(`“${p.name}” is already in your patterns.`)
+        if (duplicate) onError(`“${p.name}” is already in ${p.group === 'rings' ? 'Rings' : 'Patterns'}.`)
       } catch (e) { onError(`${f.name}: ${why(e)}`) }
       setBusy((n) => n - 1)
     }
@@ -60,18 +63,26 @@ export default function Patterns({ go, colorList, onError }) {
     api.deletePattern(p.id).then((r) => { setItems((l) => l.filter((x) => x.id !== p.id)); setOpen(null); if (r.warning) onError(r.warning) }).catch((e) => onError(why(e)))
   }
 
-  const shown = (items || []).filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()) && (!colors.length || colors.some((c) => p.families.includes(c))))
+  const inGroup = (items || []).filter((p) => (p.group || '') === group)
+  const shown = inGroup.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()) && (!colors.length || colors.some((c) => p.families.includes(c))))
   const filtered = !!(q || colors.length)
 
   return (
     <div className="shell">
       <AppBar view="patterns" go={go}>
-        <label className="search"><Icon name="search" /><input placeholder="Search patterns" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <label className="search"><Icon name="search" /><input placeholder={group ? 'Search rings' : 'Search patterns'} value={q} onChange={(e) => setQ(e.target.value)} /></label>
         <button className="btn primary owner" onClick={() => input.current.click()} aria-label="Add images"><Icon name="plus" /><span className="lab">Add images</span></button>
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
       </AppBar>
       <main className="page wide">
         <div className="filters">
+          <div className="seg" role="group" aria-label="Section">
+            {SECTIONS.map(([id, label]) => (
+              <button key={id} aria-pressed={group === id} className={group === id ? 'on' : ''} onClick={() => setGroup(id)}>
+                {label}{items && <span className="count">{items.filter((p) => (p.group || '') === id).length}</span>}
+              </button>
+            ))}
+          </div>
           <div className="swatches" role="group" aria-label="Filter by colour">
             {colorList.map((c) => (
               <button key={c.name} title={c.name} aria-pressed={colors.includes(c.name)} className={colors.includes(c.name) ? 'sel' : ''} style={{ background: c.hex }}
@@ -100,8 +111,8 @@ export default function Patterns({ go, colorList, onError }) {
         </div>
         {items && !shown.length && !busy && (
           <div className="empty"><div className="empty-art"><Icon name="image" size={28} /></div>
-            <h2>{filtered ? 'No patterns match' : 'No patterns yet'}</h2>
-            <p>{filtered ? 'Try removing a filter.' : 'Add still images: textures, prints, static ads, anything you want to keep by colour.'}</p>
+            <h2>{filtered ? `No ${group || 'patterns'} match` : `No ${group || 'patterns'} yet`}</h2>
+            <p>{filtered ? 'Try removing a filter.' : group ? 'Add still images of rings to keep them in their own section.' : 'Add still images: textures, prints, static ads, anything you want to keep by colour.'}</p>
             {!filtered && <button className="btn primary" onClick={() => input.current.click()}>Add images</button>}
           </div>
         )}

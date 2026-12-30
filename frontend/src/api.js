@@ -12,7 +12,7 @@ export const api = {
   login: (password) => send('POST', '/api/auth/login', { password }),
   logout: () => send('POST', '/api/auth/logout'),
   patterns: () => fetch('/api/patterns').then(j),
-  addPattern: (file, name) => fetch(`/api/patterns?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).then(j),
+  addPattern: (file, name, group) => fetch(`/api/patterns?${new URLSearchParams({ name, group })}`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).then(j),
   renamePattern: (id, name) => send('PATCH', `/api/patterns/${id}`, { name }),
   deletePattern: (id) => send('DELETE', `/api/patterns/${id}`),
   addVideo: (url) => send('POST', '/api/videos', { url }),
