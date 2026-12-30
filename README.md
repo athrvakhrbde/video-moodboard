@@ -42,7 +42,7 @@ merged back after a restart. YouTube refuses requests from many cloud hosts (Ren
 run, then `cd backend && .venv/bin/python -m moodboard.cli publish --repo <user/dataset>` and restart the host.
 
 **Patterns**: a gallery of still images. Add, drop or paste JPEG/PNG/WebP/GIF files (up to 20 MB), then search by
-name or filter by colour. **Rings** is its own section inside Patterns; images added while it is open go there. Saved to the same private dataset as added videos.
+name or filter by colour. **Rings** is its own section inside Patterns; images added while it is open go there, and it can be narrowed to plain rings or rings with something on top. Saved to the same private dataset as added videos.
 
 The look is defined in [DESIGN.md](DESIGN.md).
 

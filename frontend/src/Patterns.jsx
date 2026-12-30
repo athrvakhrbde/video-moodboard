@@ -11,10 +11,12 @@ const why = (e) => {
 const baseName = (f) => (f.name && f.name !== 'image.png' ? f.name.replace(/\.[^.]+$/, '') : 'Pasted image')
 
 const SECTIONS = [['', 'Patterns'], ['rings', 'Rings']]
+const SHAPES = [['all', 'All'], ['plain', 'Just the ring'], ['top', 'Something on top']] // inside Rings
 
 export default function Patterns({ go, colorList, onError }) {
   const [items, setItems] = useState(null)
   const [group, setGroup] = useState('') // which section is showing; new images are added to it
+  const [shape, setShape] = useState('all')
   const [q, setQ] = useState('')
   const [colors, setColors] = useState([])
   const [open, setOpen] = useState(null)
@@ -30,7 +32,7 @@ export default function Patterns({ go, colorList, onError }) {
     setBusy((n) => n + images.length)
     for (const f of images) {
       try {
-        const { warning, duplicate, ...p } = await api.addPattern(f, baseName(f), group)
+        const { warning, duplicate, ...p } = await api.addPattern(f, baseName(f), group, group === 'rings' && shape === 'top')
         setItems((l) => [p, ...(l || []).filter((x) => x.id !== p.id)])
         if (warning) onError(warning)
         if (duplicate) onError(`“${p.name}” is already in ${p.group === 'rings' ? 'Rings' : 'Patterns'}.`)
@@ -64,8 +66,9 @@ export default function Patterns({ go, colorList, onError }) {
   }
 
   const inGroup = (items || []).filter((p) => (p.group || '') === group)
-  const shown = inGroup.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()) && (!colors.length || colors.some((c) => p.families.includes(c))))
-  const filtered = !!(q || colors.length)
+  const ofShape = (list, s) => (s === 'all' ? list : list.filter((p) => !!p.top === (s === 'top')))
+  const shown = ofShape(inGroup, group ? shape : 'all').filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()) && (!colors.length || colors.some((c) => p.families.includes(c))))
+  const filtered = !!(q || colors.length || (group && shape !== 'all' && inGroup.length))
 
   return (
     <div className="shell">
@@ -83,6 +86,15 @@ export default function Patterns({ go, colorList, onError }) {
               </button>
             ))}
           </div>
+          {group === 'rings' && (
+            <div className="seg" role="group" aria-label="Ring shape">
+              {SHAPES.map(([id, label]) => (
+                <button key={id} aria-pressed={shape === id} className={shape === id ? 'on' : ''} onClick={() => setShape(id)}>
+                  {label}{items && id !== 'all' && <span className="count">{ofShape(inGroup, id).length}</span>}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="swatches" role="group" aria-label="Filter by colour">
             {colorList.map((c) => (
               <button key={c.name} title={c.name} aria-pressed={colors.includes(c.name)} className={colors.includes(c.name) ? 'sel' : ''} style={{ background: c.hex }}
@@ -90,7 +102,7 @@ export default function Patterns({ go, colorList, onError }) {
             ))}
           </div>
           <span className="hint owner">{busy ? <><i className="spin" /> Uploading {busy}…</> : 'Drop or paste images anywhere on this page.'}</span>
-          {filtered && <button className="btn ghost" onClick={() => { setQ(''); setColors([]) }}><Icon name="x" size={14} />Clear</button>}
+          {filtered && <button className="btn ghost" onClick={() => { setQ(''); setColors([]); setShape('all') }}><Icon name="x" size={14} />Clear</button>}
         </div>
 
         <div className="grid">

@@ -85,7 +85,7 @@ def start_fetch():
         threading.Thread(target=fetch, daemon=True).start()
 
 
-def save(data: bytes, name: str, group: str = "") -> dict:
+def save(data: bytes, name: str, group: str = "", top: bool = False) -> dict:
     if group not in GROUPS:
         raise HTTPException(400, "Unknown section.")
     try:
@@ -113,6 +113,8 @@ def save(data: bytes, name: str, group: str = "") -> dict:
             "colors": colors.dominant_colors(path), "created_at": time.time()}
     if group:
         meta["group"] = group
+    if top and group == "rings":
+        meta["top"] = True  # a stone, face or ornament on top, not the same all the way round
     side = DIR / f"{pid}.json"
     side.write_text(json.dumps(meta))
     return {**_public(meta), "warning": _sync(add=(path, side))}
@@ -130,13 +132,13 @@ def list_patterns():
 
 
 @router.post("")
-async def add_pattern(request: Request, name: str = "", group: str = ""):
+async def add_pattern(request: Request, name: str = "", group: str = "", top: bool = False):
     data = bytearray()
     async for chunk in request.stream():  # the image is the raw request body
         data += chunk
         if len(data) > MAX_BYTES:
             raise HTTPException(413, "Images can be up to 20 MB.")
-    return await run_in_threadpool(save, bytes(data), name, group)
+    return await run_in_threadpool(save, bytes(data), name, group, top)
 
 
 class Rename(BaseModel):
