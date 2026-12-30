@@ -4,7 +4,6 @@ import hashlib
 import io
 import json
 import re
-import threading
 import time
 
 from fastapi import APIRouter, HTTPException, Request
@@ -18,7 +17,6 @@ DIR = config.DATA_DIR / "patterns"
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PIXELS = 50_000_000
 MAX_SIDE = 2400
-_lock = threading.Lock()  # one dataset commit at a time
 router = APIRouter(prefix="/api/patterns")
 
 
@@ -33,19 +31,14 @@ def _load(pid: str) -> dict:
     return json.loads(path.read_text())
 
 
-def _sync(add=(), remove=(), message="patterns") -> str | None:
-    """Mirror files to the dataset. Returns a warning instead of failing: the local copy is already saved."""
+def _sync(add=(), remove=()) -> str | None:
+    """Queue files for the dataset (persist batches the commits). Warns while backups are failing."""
     if not persist.enabled():
         return None
-    try:
-        from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
-        ops = [CommitOperationAdd(f"library/patterns/{p.name}", p.read_bytes()) for p in add]
-        ops += [CommitOperationDelete(f"library/patterns/{n}") for n in remove]
-        with _lock:
-            HfApi(token=persist.TOKEN).create_commit(persist.REPO, ops, repo_type="dataset", commit_message=message)
-    except Exception as e:
-        print("pattern sync failed:", e, flush=True)
-        return "Saved here, but not backed up: it may be lost when the server restarts."
+    persist.queue(add={f"library/patterns/{p.name}": p.read_bytes() for p in add},
+                  remove=[f"library/patterns/{n}" for n in remove])
+    if persist.failing:
+        return "Saved here, not backed up yet. It will be retried; it is lost if the server restarts first."
     return None
 
 
@@ -74,7 +67,7 @@ def save(data: bytes, name: str) -> dict:
             "colors": colors.dominant_colors(path), "created_at": time.time()}
     side = DIR / f"{pid}.json"
     side.write_text(json.dumps(meta))
-    return {**_public(meta), "warning": _sync(add=(path, side), message=f"add pattern {pid}")}
+    return {**_public(meta), "warning": _sync(add=(path, side))}
 
 
 @router.get("")
@@ -110,7 +103,7 @@ def rename(pid: str, body: Rename):
     meta["name"] = body.name.strip()[:120]
     side = DIR / f"{pid}.json"
     side.write_text(json.dumps(meta))
-    return {**_public(meta), "warning": _sync(add=(side,), message=f"rename pattern {pid}")}
+    return {**_public(meta), "warning": _sync(add=(side,))}
 
 
 @router.delete("/{pid}")
@@ -119,4 +112,4 @@ def delete(pid: str):
     names = (meta["file"], f"{pid}.json")
     for n in names:
         (DIR / n).unlink(missing_ok=True)
-    return {"ok": True, "warning": _sync(remove=names, message=f"delete pattern {pid}")}
+    return {"ok": True, "warning": _sync(remove=names)}

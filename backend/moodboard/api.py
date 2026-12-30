@@ -30,6 +30,11 @@ def _restore():
     keepawake.start()
 
 
+@app.on_event("shutdown")
+def _save_queued():
+    persist.flush()  # a redeploy or restart must not drop what is still waiting
+
+
 app.include_router(auth.router)
 app.include_router(patterns.router)
 FRONTEND = config.ROOT / "frontend" / "dist"

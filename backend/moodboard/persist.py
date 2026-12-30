@@ -1,7 +1,9 @@
 """Keep user projects (timelines, canvases, comments) safe on hosts with an ephemeral disk.
 
 When HF_TOKEN and BACKUP_REPO (a private Hugging Face *dataset*, "user/name") are set:
-  * after any successful write, a snapshot is uploaded ~15s later (debounced);
+  * after any successful write, a snapshot is uploaded shortly after;
+  * image changes are queued and go up together with it, at most one commit per EVERY seconds
+    (Hugging Face refuses more than 128 commits an hour), and are retried until they succeed;
   * on boot, if there are no projects yet, the last snapshot is restored (original ids kept).
 The shot library itself is read-only and ships with the image, so only projects need saving.
 """
@@ -16,9 +18,14 @@ TOKEN = os.getenv("HF_TOKEN", "")
 REPO = os.getenv("BACKUP_REPO", "")
 FILE = "projects.json"
 DELAY = 15
-_lock = threading.Lock()
+EVERY = 60
+_lock = threading.Lock()         # guards the queue
+_committing = threading.Lock()   # one commit at a time
 _timer: threading.Timer | None = None
-_dirty = False
+_files: dict[str, bytes | None] = {}  # path in the dataset -> new content, or None to delete
+_projects = False
+_last = 0.0
+failing = False  # the last commit failed; what it held is still queued
 
 
 def enabled() -> bool:
@@ -65,32 +72,66 @@ def restore(data: dict) -> tuple[int, int]:
     return len(data.get("timelines", [])), len(data.get("canvases", []))
 
 
-def _upload():
-    global _dirty
-    from huggingface_hub import HfApi
+def queue(add: dict[str, bytes] | None = None, remove: list[str] = ()):
     with _lock:
-        _dirty = False
-    try:
-        body = json.dumps(snapshot()).encode()
-        HfApi(token=TOKEN).upload_file(path_or_fileobj=body, path_in_repo=FILE, repo_id=REPO, repo_type="dataset",
-                                       commit_message="projects snapshot")
-    except Exception as e:  # never break the app over a backup; retry on the next write
-        print("backup failed:", e, flush=True)
-        with _lock:
-            _dirty = True
-        schedule()
+        _files.update(add or {})
+        _files.update(dict.fromkeys(remove))
+        _arm()
 
 
 def schedule():
-    global _timer
+    """Projects changed: snapshot them with the next commit."""
+    global _projects
     if not enabled():
         return
     with _lock:
-        if _timer and _timer.is_alive():
-            return
-        _timer = threading.Timer(DELAY, _upload)
+        _projects = True
+        _arm()
+
+
+def _arm():
+    """Start the timer for the next commit, unless one is waiting. Call with _lock held."""
+    global _timer
+    if _timer is None:
+        _timer = threading.Timer(max(DELAY, _last + EVERY - time.monotonic()), flush)
         _timer.daemon = True
         _timer.start()
+
+
+def flush():
+    """Commit everything queued, now. Also called on shutdown."""
+    global _timer, _projects, _last, failing
+    with _committing:
+        with _lock:
+            if _timer:
+                _timer.cancel()
+                _timer = None
+            files, projects = dict(_files), _projects
+            _files.clear()
+            _projects = False
+        if not files and not projects:
+            return
+        try:
+            from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
+            api = HfApi(token=TOKEN)
+            # deleting a file that never reached the dataset would fail the whole commit
+            there = set(api.list_repo_files(REPO, repo_type="dataset")) if None in files.values() else set()
+            ops = [CommitOperationAdd(k, v) for k, v in files.items() if v is not None]
+            ops += [CommitOperationDelete(k) for k, v in files.items() if v is None and k in there]
+            if projects:
+                ops.append(CommitOperationAdd(FILE, json.dumps(snapshot()).encode()))
+            if ops:
+                _last = time.monotonic()
+                api.create_commit(REPO, ops, repo_type="dataset", commit_message="backup")
+            failing = False
+        except Exception as e:  # never break the app over a backup
+            print("backup failed:", e, flush=True)
+            failing = True
+            with _lock:
+                for k, v in files.items():
+                    _files.setdefault(k, v)  # a newer change to the same file wins
+                _projects = _projects or projects
+                _arm()
 
 
 def boot_restore():
